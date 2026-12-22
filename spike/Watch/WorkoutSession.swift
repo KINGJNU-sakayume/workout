@@ -121,9 +121,16 @@ final class WorkoutSession: NSObject {
             }
             EventLog.write("haptic woke late=\(Date().timeIntervalSince(message.endsAt)) recording=\(self?.isRecording ?? false)")
             guard let self, !Task.isCancelled, self.phase == .resting(message) else { return }
-            // 앱이 멈춰 있다가 늦게 깨어난 것이면 진동하지 않는다. 손목을 올릴 때의 뒤늦은 진동을 성공으로 잘못 세지 않게 한다.
-            if Date().timeIntervalSince(message.endsAt) < 2 { WKInterfaceDevice.current().play(.notification) }
             self.phase = .restOver(message)
+            // 앱이 멈춰 있다가 늦게 깨어난 것이면 진동하지 않는다. 손목을 올릴 때의 뒤늦은 진동을 성공으로 잘못 세지 않게 한다.
+            guard Date().timeIntervalSince(message.endsAt) < 2 else { return }
+            // 확인을 누르거나 새 휴식이 오면 남은 진동은 멈춘다.
+            for count in 1...3 {
+                if count > 1 { try? await Task.sleep(for: .seconds(1), tolerance: .zero) }
+                guard !Task.isCancelled, self.phase == .restOver(message) else { return EventLog.write("haptic stopped before \(count)") }
+                WKInterfaceDevice.current().play(.notification)
+                EventLog.write("haptic play \(count)")
+            }
         }
     }
 
