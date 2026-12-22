@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>운동 중 기록 화면</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0;word-break:keep-all}
+a{color:#1D4ED8}a:hover{color:#163BA3}
+button{font-family:inherit;cursor:pointer;border:0;padding:0}
+button:focus-visible{outline:3px solid #F97316;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 880px; height: 960px; box-sizing: border-box; padding: 48px; display: flex; gap: 72px; background: #CBD4DC; color: #14202B; font-family: 'IBM Plex Sans KR', sans-serif">
+
+<div style="width: 410px; height: 864px; box-sizing: border-box; padding: 10px; border-radius: 58px; background: #14202B; flex-shrink: 0">
+<div style="width: 390px; height: 844px; border-radius: 48px; overflow: hidden; background: #F6F8FA; display: flex; flex-direction: column">
+
+<div style="flex: 1 1 0; min-height: 0; box-sizing: border-box; padding: 34px 24px 0; display: flex; flex-direction: column">
+<div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600">
+<span>{{progress}}</span>
+<span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 20px; font-variant-numeric: tabular-nums">{{elapsed}}</span>
+</div>
+<div style="display: flex; gap: 4px; margin-top: 10px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="5"><div style="flex: 1; height: 4px; border-radius: 2px; background: {{s.color}}"></div></sc-for>
+</div>
+
+<h1 style="margin: 20px 0 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spacing: -0.02em">{{name}}</h1>
+<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 2px">
+<span style="font-size: 15px; color: #4A5866">{{last}}</span>
+<span style="display: flex; gap: 4px"><button onClick="{{toggleMemo}}" aria-expanded="{{memoOpen}}" style="height: 44px; padding: 0 8px; background: transparent; color: #1D4ED8; font-size: 15px; font-weight: 600">{{memoLabel}}</button><button onClick="{{toggleTip}}" aria-expanded="{{tipOpen}}" style="height: 44px; padding: 0 0 0 8px; background: transparent; color: #1D4ED8; font-size: 15px; font-weight: 600">{{tipLabel}}</button></span>
+</div>
+
+<sc-if value="{{showSets}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+<div style="display: grid; grid-template-columns: 48px 84px 1fr auto; align-items: center; height: 60px; box-sizing: border-box; padding: 0 16px 0 4px; border: 2px solid {{r.line}}; border-radius: 16px; background: {{r.bg}}; color: {{r.color}}">
+<button onClick="{{r.check}}" aria-label="{{r.label}}" style="width: 48px; height: 56px; background: transparent; display: flex; align-items: center; justify-content: center"><span style="width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; border: 2.5px solid {{r.ring}}; background: {{r.fill}}; display: flex; align-items: center; justify-content: center"><sc-if value="{{r.done}}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 9.5l3.6 3.6L14.5 5.5" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if></span></button>
+<span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 27px; font-weight: 600">{{r.w}}<span style="font-size: 16px; font-weight: 500"> kg</span></span>
+<span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 27px; font-weight: 600">{{r.reps}}<span style="font-family: 'IBM Plex Sans KR', sans-serif; font-size: 15px; font-weight: 500"> 회</span></span>
+<span style="font-size: 18px; font-weight: 700">{{r.mark}}</span>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{adjusted}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 6px 6px 6px 14px; border-radius: 14px; background: #DDE7FF">
+<span style="font-size: 14px; line-height: 20px; font-weight: 500">{{adjustText}}</span>
+<button onClick="{{undoAdjust}}" style="flex-shrink: 0; height: 44px; padding: 0 12px; border-radius: 10px; background: transparent; color: #163BA3; font-size: 14px; font-weight: 700">되돌리기</button>
+</div>
+</sc-if>
+<sc-if value="{{hasMemo}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 8px; font-size: 15px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{memoLine}}</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{memoOpen}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: 6px">
+<div style="display: flex; gap: 6px">
+<sc-for list="{{kinds}}" as="k" hint-placeholder-count="3"><button onClick="{{k.pick}}" aria-pressed="{{k.on}}" style="flex: 1 1 auto; height: 44px; padding: 0 10px; border-radius: 12px; background: {{k.bg}}; color: {{k.color}}; font-size: 15px; font-weight: 600">{{k.name}}</button></sc-for>
+</div>
+<label for="memo" style="font-size: 14px; line-height: 20px; color: #4A5866">{{memoAbout}}</label>
+<textarea id="memo" value="{{memoText}}" onChange="{{typeMemo}}" placeholder="클로드에게 남길 말" style="box-sizing: border-box; width: 100%; height: 92px; padding: 12px 14px; border: 2px solid #8494A3; border-radius: 14px; background: #FFFFFF; color: #14202B; font-family: inherit; font-size: 17px; line-height: 25px; resize: none"></textarea>
+<button onClick="{{saveMemo}}" style="height: 48px; border-radius: 14px; background: #14202B; color: #FFFFFF; font-size: 16px; font-weight: 700">메모 저장</button>
+</div>
+</sc-if>
+
+<sc-if value="{{tipOpen}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px; margin-top: 4px">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<div data-picture-slot style="width: 100%; height: 96px; border-radius: 12px; background: #DEE5EB; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #3A4753">시작 자세 사진</div>
+<div data-picture-slot style="width: 100%; height: 96px; border-radius: 12px; background: #DEE5EB; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #3A4753">끝 자세 사진</div>
+</div>
+<div style="font-size: 15px; line-height: 23px; white-space: pre-line">{{tip}}</div>
+<button style="height: 44px; border-radius: 12px; background: #DDE7FF; color: #163BA3; font-size: 15px; font-weight: 600">내가 고른 영상 열기</button>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{working}}" hint-placeholder-val="{{ true }}">
+<div style="height: 352px; box-sizing: border-box; padding: 22px 24px 28px; border-radius: 32px 32px 48px 48px; background: #1D4ED8; color: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between">
+<div style="display: flex; justify-content: space-between; font-size: 17px; font-weight: 600"><span>{{setLabel}}</span><span style="font-weight: 500">{{restHint}}</span></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+<div><span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 76px; line-height: 76px; font-weight: 700">{{w}}</span><span style="font-size: 18px; font-weight: 600"> kg</span></div>
+<div style="display: flex; gap: 8px">
+<button onClick="{{wDown}}" aria-label="무게 줄이기" style="width: 64px; height: 48px; border-radius: 14px; background: #163BA3; color: #FFFFFF; font-size: 26px; font-weight: 500">−</button>
+<button onClick="{{wUp}}" aria-label="무게 늘리기" style="width: 64px; height: 48px; border-radius: 14px; background: #163BA3; color: #FFFFFF; font-size: 26px; font-weight: 500">+</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+<div><span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 76px; line-height: 76px; font-weight: 700">{{r}}</span><span style="font-size: 18px; font-weight: 600"> 회</span></div>
+<div style="display: flex; gap: 8px">
+<button onClick="{{rDown}}" aria-label="횟수 줄이기" style="width: 64px; height: 48px; border-radius: 14px; background: #163BA3; color: #FFFFFF; font-size: 26px; font-weight: 500">−</button>
+<button onClick="{{rUp}}" aria-label="횟수 늘리기" style="width: 64px; height: 48px; border-radius: 14px; background: #163BA3; color: #FFFFFF; font-size: 26px; font-weight: 500">+</button>
+</div>
+</div>
+</div>
+<button onClick="{{complete}}" style="height: 72px; border-radius: 22px; background: #FFFFFF; color: #163BA3; font-size: 22px; font-weight: 700">세트 완료</button>
+</div>
+</sc-if>
+
+<sc-if value="{{resting}}" hint-placeholder-val="{{ false }}">
+<div style="position: relative; height: 352px; border-radius: 32px 32px 48px 48px; overflow: hidden; background: #E3A900">
+<div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{restWidth}}; background: #FFC61A"></div>
+<div style="position: absolute; inset: 0; box-sizing: border-box; padding: 22px 24px 28px; display: flex; flex-direction: column; justify-content: space-between">
+<div style="font-size: 17px; font-weight: 600">쉬는 시간</div>
+<div style="text-align: center; font-family: 'Barlow Semi Condensed', sans-serif; font-size: 136px; line-height: 124px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em">{{restText}}</div>
+<div style="text-align: center; font-size: 18px; font-weight: 600">{{nextText}}</div>
+<div style="display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px">
+<button onClick="{{minus}}" style="height: 56px; border-radius: 16px; background: rgba(255,255,255,0.55); color: #14202B; font-size: 17px; font-weight: 600">−10초</button>
+<button onClick="{{plus}}" style="height: 56px; border-radius: 16px; background: rgba(255,255,255,0.55); color: #14202B; font-size: 17px; font-weight: 600">+10초</button>
+<button onClick="{{skip}}" style="height: 56px; border-radius: 16px; background: #14202B; color: #FFFFFF; font-size: 17px; font-weight: 600">건너뛰기</button>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{finished}}" hint-placeholder-val="{{ false }}">
+<div style="height: 352px; box-sizing: border-box; padding: 28px 24px; border-radius: 32px 32px 48px 48px; background: #14202B; color: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between">
+<div style="font-size: 26px; line-height: 36px; font-weight: 700">오늘 하체를 모두 마쳤어요</div>
+<div style="font-size: 16px; line-height: 25px">종료하면 결과를 Life Hub로 보내고, 클로드가 다음 계획에 써요.</div>
+<button onClick="{{reset}}" style="height: 72px; border-radius: 22px; background: #FFFFFF; color: #14202B; font-size: 22px; font-weight: 700">운동 종료</button>
+</div>
+</sc-if>
+
+</div>
+</div>
+
+<div style="width: 302px; display: flex; flex-direction: column; align-items: center; justify-content: space-between">
+<div style="display: flex; flex-direction: column; align-items: center">
+<div style="width: 176px; height: 84px; border-radius: 26px 26px 0 0; background: #8494A3"></div>
+<div style="position: relative; width: 286px; height: 344px; box-sizing: border-box; padding: 14px; border-radius: 78px; background: #2A3642">
+<div style="position: absolute; right: -9px; top: 92px; width: 12px; height: 54px; border-radius: 5px; background: #4A5866"></div>
+<div style="position: relative; width: 258px; height: 316px; border-radius: 64px; overflow: hidden; background: #000000; color: #FFFFFF; box-sizing: border-box; padding: 26px 22px 22px; display: flex; flex-direction: column; justify-content: space-between">
+<div style="display: flex; flex-direction: column; align-items: center">
+<span style="font-size: 25px; line-height: 32px; font-weight: 700; letter-spacing: -0.02em">{{name}}</span>
+<span style="font-size: 20px; line-height: 28px; font-weight: 600; color: #DCE4EA">{{watchSub}}</span>
+</div>
+
+<sc-if value="{{working}}" hint-placeholder-val="{{ true }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button onClick="{{pickW}}" aria-pressed="{{editW}}" aria-label="무게 고치기" style="height: 84px; box-sizing: border-box; border: 3px solid {{wLine}}; border-radius: 20px; background: #1B242D; color: #FFFFFF; font-family: 'Barlow Semi Condensed', sans-serif; font-size: 54px; line-height: 54px; font-weight: 700">{{w}}<span style="font-size: 19px"> kg</span></button>
+<button onClick="{{pickR}}" aria-pressed="{{editR}}" aria-label="횟수 고치기" style="height: 84px; box-sizing: border-box; border: 3px solid {{rLine}}; border-radius: 20px; background: #1B242D; color: #FFFFFF; font-family: 'Barlow Semi Condensed', sans-serif; font-size: 54px; line-height: 54px; font-weight: 700">{{r}}<span style="font-family: 'IBM Plex Sans KR', sans-serif; font-size: 17px"> 회</span></button>
+</div>
+<sc-if value="{{notEditing}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{complete}}" style="height: 64px; border-radius: 32px; background: #2F62F0; color: #FFFFFF; font-size: 22px; font-weight: 700">세트 완료</button>
+</sc-if>
+<sc-if value="{{editing}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px">
+<button onClick="{{less}}" aria-label="줄이기" style="height: 64px; border-radius: 28px; background: #FFFFFF; color: #14202B; font-size: 32px; font-weight: 600">−</button>
+<button onClick="{{editDone}}" style="height: 64px; border-radius: 28px; background: #26313C; color: #FFFFFF; font-size: 18px; font-weight: 700">확인</button>
+<button onClick="{{more}}" aria-label="늘리기" style="height: 64px; border-radius: 28px; background: #FFFFFF; color: #14202B; font-size: 32px; font-weight: 600">+</button>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{resting}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+<span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 96px; line-height: 84px; font-weight: 700; color: #FFC61A; font-variant-numeric: tabular-nums">{{restText}}</span>
+<div style="width: 180px; height: 6px; border-radius: 3px; background: #3A3320; overflow: hidden"><div style="width: {{restWidth}}; height: 6px; background: #FFC61A"></div></div>
+<span style="font-size: 16px; line-height: 24px; font-weight: 500">{{nextText}}</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button onClick="{{plus}}" style="height: 52px; border-radius: 26px; background: #26313C; color: #FFFFFF; font-size: 17px; font-weight: 600">+10초</button>
+<button onClick="{{skip}}" style="height: 52px; border-radius: 26px; background: #FFC61A; color: #14202B; font-size: 17px; font-weight: 700">건너뛰기</button>
+</div>
+</sc-if>
+
+<sc-if value="{{finished}}" hint-placeholder-val="{{ false }}">
+<div style="text-align: center; font-size: 24px; line-height: 34px; font-weight: 700">모두 마쳤어요</div>
+<button onClick="{{reset}}" style="height: 56px; border-radius: 28px; background: #FFFFFF; color: #14202B; font-size: 19px; font-weight: 700">운동 종료</button>
+</sc-if>
+<sc-if value="{{alert}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; box-sizing: border-box; padding: 40px 22px 22px; background: #FFC61A; color: #14202B; display: flex; flex-direction: column; justify-content: space-between">
+<div style="text-align: center; font-size: 30px; line-height: 40px; font-weight: 700">다음 세트</div>
+<div style="display: flex; align-items: baseline; justify-content: center; gap: 12px; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 700"><span style="font-size: 58px; line-height: 60px">{{w}}<span style="font-size: 20px"> kg</span></span><span style="font-size: 58px; line-height: 60px">{{r}}<span style="font-family: 'IBM Plex Sans KR', sans-serif; font-size: 18px"> 회</span></span></div>
+<button onClick="{{dismiss}}" style="height: 56px; border-radius: 28px; background: #14202B; color: #FFFFFF; font-size: 19px; font-weight: 700">확인</button>
+</div>
+</sc-if>
+</div>
+</div>
+<div style="width: 176px; height: 84px; border-radius: 0 0 26px 26px; background: #8494A3"></div>
+</div>
+
+<div style="width: 302px; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 16px; line-height: 25px; font-weight: 500">어느 쪽에서 눌러도 폰과 워치가 같이 바뀌어요. 워치에서는 숫자를 누르면 고칠 수 있어요. 7회로 줄이고 완료하면 자동 조정이 나와요.</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button onClick="{{fast}}" style="height: 48px; border-radius: 12px; background: #FFFFFF; color: #14202B; font-size: 15px; font-weight: 600">5초만 남기기</button>
+<button onClick="{{reset}}" style="height: 48px; border-radius: 12px; background: #FFFFFF; color: #14202B; font-size: 15px; font-weight: 600">처음부터</button>
+</div>
+<div style="font-size: 14px; line-height: 20px; color: #33414E">이 두 버튼은 목업 체험용이에요. 운동과 숫자는 예시예요.</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":960}}'>
+const PLAN = [
+  { name: '고블릿 스쿼트', last: '', w: 16, r: 12, n: 3, rest: 90, step: 2, rule: null, tip: '' },
+  { name: '레그 익스텐션', last: '지난번 40kg 10, 10, 9회', w: 40, r: 12, n: 3, rest: 90, step: 5, rule: { under: 8, w: 35, r: 10 }, tip: '무릎이 기구의 회전축과 나란한지 확인\n다 펴고 1초 멈춘 뒤 천천히 내리기\n엉덩이가 뜨면 무게가 무거운 것' },
+  { name: '라잉 레그컬', last: '지난번 30kg 12, 11, 10회', w: 30, r: 12, n: 3, rest: 90, step: 5, rule: { under: 8, w: 25, r: 10 }, tip: '골반을 패드에 붙이고 시작\n발목이 아니라 허벅지 뒤로 당기기\n내릴 때 힘을 풀지 않기' },
+  { name: '힙 어브덕션', last: '지난번 45kg 15, 15회', w: 45, r: 15, n: 2, rest: 60, step: 5, rule: { under: 10, w: 40, r: 12 }, tip: '등받이에 등을 붙이고 앉기\n끝까지 벌린 자리에서 잠깐 멈추기\n반동 없이 돌아오기' },
+  { name: '힙 어덕션', last: '지난번 45kg 15, 14회', w: 45, r: 15, n: 2, rest: 60, step: 5, rule: { under: 10, w: 40, r: 12 }, tip: '발판에 발을 편하게 올리기\n무릎이 아니라 허벅지 안쪽으로 모으기\n벌릴 때 천천히 버티기' },
+];
+const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.fresh(); }
+  load(i) { const p = PLAN[i]; return Array.from({ length: p.n }, () => ({ w: p.w, r: p.r, done: false })); }
+  fresh() {
+    const sets = this.load(1); sets[0].done = true;
+    return { i: 1, sets, start: Date.now() - 760000, now: Date.now(), restEnd: 0, restTotal: 90, advance: false, finished: false, alert: false, edit: '', adjust: null, tip: false, memoOpen: false, kind: '', memoText: '', memos: [] };
+  }
+  componentDidMount() {
+    this.timer = setInterval(() => {
+      const now = Date.now();
+      this.setState({ now });
+      if (this.state.restEnd && now >= this.state.restEnd) this.endRest(true);
+    }, 250);
+  }
+  componentWillUnmount() { clearInterval(this.timer); }
+  endRest(alert = false) {
+    this.setState((s) => {
+      if (!s.restEnd) return null;
+      if (s.advance) return { alert, restEnd: 0, advance: false, i: s.i + 1, sets: this.load(s.i + 1), adjust: null, tip: false };
+      return { alert, restEnd: 0 };
+    });
+  }
+  change(key, by) {
+    this.setState((s) => {
+      const at = s.sets.findIndex((x) => !x.done);
+      if (at < 0) return null;
+      return { sets: s.sets.map((x, k) => k === at ? { ...x, [key]: Math.max(key === 'r' ? 0 : by > 0 ? by : -by, x[key] + by) } : x) };
+    });
+  }
+  complete(k) {
+    this.setState((s) => {
+      const at = k === undefined ? s.sets.findIndex((x) => !x.done) : k;
+      if (at < 0 || s.finished || (k === undefined && s.restEnd)) return null;
+      const p = PLAN[s.i];
+      let sets = s.sets.map((x, n) => n === at ? { ...x, done: true } : x);
+      let adjust = null;
+      const next = sets.find((x) => !x.done);
+      if (next && p.rule && sets[at].r < p.rule.under && next.w > p.rule.w) {
+        adjust = { before: sets, text: sets[at].r + '회라서 남은 세트를 ' + p.rule.w + 'kg ' + p.rule.r + '회로 바꿨어요' };
+        sets = sets.map((x) => x.done ? x : { ...x, w: p.rule.w, r: p.rule.r });
+      }
+      if (!next && s.i === PLAN.length - 1) return { sets, finished: true, alert: false, edit: '', tip: false, restEnd: 0 };
+      return { sets, adjust, alert: false, edit: '', advance: !next, tip: false, now: Date.now(), restEnd: Date.now() + p.rest * 1000, restTotal: p.rest };
+    });
+  }
+  uncheck(k) {
+    this.setState((s) => {
+      const base = s.adjust ? s.sets.map((x, n) => x.done ? x : s.adjust.before[n]) : s.sets;
+      return { sets: base.map((x, n) => n === k ? { ...x, done: false } : x), adjust: null, advance: false, finished: false, alert: false, restEnd: 0 };
+    });
+  }
+  shift(by) {
+    this.setState((s) => {
+      if (!s.restEnd) return null;
+      const left = Math.max(1000, s.restEnd + by * 1000 - Date.now());
+      return { restEnd: Date.now() + left, now: Date.now(), restTotal: Math.max(s.restTotal, Math.ceil(left / 1000)) };
+    });
+  }
+  renderVals() {
+    const s = this.state, p = PLAN[s.i];
+    const at = s.sets.findIndex((x) => !x.done);
+    const cur = at < 0 ? s.sets[s.sets.length - 1] : s.sets[at];
+    const resting = !!s.restEnd && !s.finished;
+    const left = resting ? Math.max(0, Math.ceil((s.restEnd - s.now) / 1000)) : 0;
+    const np = s.advance ? PLAN[s.i + 1] : null;
+    return {
+      progress: '하체 ' + (s.i + 1) + '/' + PLAN.length,
+      elapsed: clock(Math.floor((s.now - s.start) / 1000)),
+      steps: PLAN.map((_, k) => ({ color: k < s.i || s.finished ? '#14202B' : k === s.i ? '#1D4ED8' : '#C3CDD6' })),
+      name: p.name, last: p.last, tip: p.tip,
+      tipOpen: s.tip, showSets: !s.tip && !s.memoOpen, tipLabel: s.tip ? '세트 보기' : '자세와 팁',
+      toggleTip: () => this.setState((x) => ({ tip: !x.tip, memoOpen: false })),
+      memoOpen: s.memoOpen, memoLabel: s.memoOpen ? '닫기' : '메모',
+      toggleMemo: () => this.setState((x) => ({ memoOpen: !x.memoOpen, tip: false })),
+      kinds: ['아팠어요', '자세 질문', '다음에 올리기'].map((name) => ({ name, on: s.kind === name, bg: s.kind === name ? '#14202B' : '#E1E7ED', color: s.kind === name ? '#FFFFFF' : '#14202B', pick: () => this.setState((x) => ({ kind: x.kind === name ? '' : name })) })),
+      memoAbout: p.name + ', ' + (resting || at < 0 ? s.sets.filter((x) => x.done).length + '세트를 마치고' : (at + 1) + '세트'),
+      memoText: s.memoText, typeMemo: (e) => { const v = e.target.value; this.setState({ memoText: v }); },
+      saveMemo: () => this.setState((x) => (x.kind || x.memoText.trim()) ? { memos: [...x.memos, { i: x.i, kind: x.kind, text: x.memoText.trim() }], kind: '', memoText: '', memoOpen: false } : null),
+      hasMemo: s.memos.some((m) => m.i === s.i),
+      memoLine: s.memos.filter((m) => m.i === s.i).slice(-1).map((m) => '메모: ' + [m.kind, m.text].filter(Boolean).join(', ')).join(''),
+      rows: s.sets.map((x, k) => {
+        const now = k === at && !resting, next = k === at && resting;
+        return {
+          w: x.w, reps: x.r, done: x.done,
+          mark: x.done ? '완료' : now ? '지금' : next ? '다음' : '예정',
+          bg: x.done ? '#E1E7ED' : now ? '#1D4ED8' : next ? '#DDE7FF' : 'transparent',
+          line: x.done ? '#E1E7ED' : now || next ? '#1D4ED8' : '#CBD4DC',
+          color: x.done ? '#4A5866' : now ? '#FFFFFF' : next ? '#163BA3' : '#4A5866',
+          ring: x.done ? '#14202B' : now ? '#FFFFFF' : next ? '#1D4ED8' : '#8494A3',
+          fill: x.done ? '#14202B' : 'transparent',
+          label: (k + 1) + '세트 ' + (x.done ? '완료 취소' : '완료'),
+          check: () => x.done ? this.uncheck(k) : k === at ? this.complete(k) : null,
+        };
+      }),
+      adjusted: !!s.adjust, adjustText: s.adjust ? s.adjust.text : '',
+      undoAdjust: () => this.setState((x) => x.adjust ? { sets: x.sets.map((y, k) => y.done ? y : x.adjust.before[k]), adjust: null } : null),
+      alert: s.alert, dismiss: () => this.setState({ alert: false }), working: !resting && !s.finished, resting, finished: s.finished,
+      setLabel: (at + 1) + '세트', restHint: '끝나면 ' + p.rest + '초 쉬기',
+      w: cur.w, r: cur.r,
+      wDown: () => this.change('w', -p.step), wUp: () => this.change('w', p.step),
+      rDown: () => this.change('r', -1), rUp: () => this.change('r', 1),
+      complete: () => this.complete(),
+      restText: clock(left), restWidth: Math.min(100, resting ? (s.restEnd - s.now) / s.restTotal / 10 : 0) + '%',
+      nextText: np ? '다음 ' + np.name : '다음 ' + cur.w + 'kg ' + cur.r + '회',
+      minus: () => this.shift(-10), plus: () => this.shift(10), skip: () => this.endRest(),
+      fast: () => this.setState((x) => x.restEnd ? { restEnd: Date.now() + 5000, now: Date.now() } : null),
+      watchSub: s.finished ? '' : at < 0 || resting ? s.sets.filter((x) => x.done).length + '/' + s.sets.length + '세트 완료' : (at + 1) + '/' + s.sets.length + '세트',
+      editing: !!s.edit, notEditing: !s.edit, editW: s.edit === 'w', editR: s.edit === 'r',
+      wLine: s.edit === 'w' ? '#FFFFFF' : '#1B242D', rLine: s.edit === 'r' ? '#FFFFFF' : '#1B242D',
+      pickW: () => this.setState((x) => ({ edit: x.edit === 'w' ? '' : 'w' })),
+      pickR: () => this.setState((x) => ({ edit: x.edit === 'r' ? '' : 'r' })),
+      less: () => s.edit === 'w' ? this.change('w', -p.step) : this.change('r', -1),
+      more: () => s.edit === 'w' ? this.change('w', p.step) : this.change('r', 1),
+      editDone: () => this.setState({ edit: '' }),
+      reset: () => this.setState(this.fresh()),
+    };
+  }
+}
+</script>
+</body>
+</html>
