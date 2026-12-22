@@ -3,11 +3,11 @@ import WorkoutCore
 
 @main
 struct WatchApp: App {
-    @State private var workout = WorkoutSession()
+    @WKApplicationDelegateAdaptor private var delegate: WatchDelegate
 
     var body: some Scene {
         WindowGroup {
-            RootView(workout: workout)
+            RootView(workout: delegate.workout)
         }
     }
 }

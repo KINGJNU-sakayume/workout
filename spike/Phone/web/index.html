@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>워치 시험</title>
+<style>
+@font-face { font-family: Barlow; font-weight: 700; src: url(../BarlowSemiCondensed-Bold.ttf), url(../../Fonts/BarlowSemiCondensed-Bold.ttf) }
+@font-face { font-family: Plex; font-weight: 400; src: url(../IBMPlexSansKR-Regular.ttf), url(../../Fonts/IBMPlexSansKR-Regular.ttf) }
+@font-face { font-family: Plex; font-weight: 500; src: url(../IBMPlexSansKR-Medium.ttf), url(../../Fonts/IBMPlexSansKR-Medium.ttf) }
+@font-face { font-family: Plex; font-weight: 600; src: url(../IBMPlexSansKR-SemiBold.ttf), url(../../Fonts/IBMPlexSansKR-SemiBold.ttf) }
+@font-face { font-family: Plex; font-weight: 700; src: url(../IBMPlexSansKR-Bold.ttf), url(../../Fonts/IBMPlexSansKR-Bold.ttf) }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+html, body { height: 100%; margin: 0; overflow: hidden }
+body { display: flex; flex-direction: column; justify-content: space-between; background: #F6F8FA; color: #14202B;
+  font-family: Plex, sans-serif; word-break: keep-all; -webkit-user-select: none; user-select: none }
+button { border: 0; padding: 0; font-family: inherit; touch-action: manipulation }
+[hidden] { display: none !important }
+.test { padding: calc(env(safe-area-inset-top) + 60px) 24px 0; font-size: 15px; line-height: 24px; color: #4A5866 }
+.test p { margin: 0 0 16px }
+.test button { height: 44px; padding: 0 18px; margin-right: 8px; border-radius: 16px; background: #DDE7FF; color: #163BA3; font-size: 15px; font-weight: 600 }
+.panel { position: relative; height: 352px; flex: none; overflow: hidden; border-radius: 32px 32px 0 0 }
+.inner { position: absolute; inset: 0; padding: 22px 24px 28px; display: flex; flex-direction: column; justify-content: space-between }
+#working { background: #1D4ED8; color: #FFFFFF }
+.top { display: flex; justify-content: space-between; font-size: 17px; font-weight: 600 }
+.top span + span { font-weight: 500 }
+.values { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.value { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 18px; font-weight: 600 }
+.value b { font: 700 76px/76px Barlow, sans-serif }
+.steps { display: flex; gap: 8px }
+.steps span { width: 64px; height: 48px; border-radius: 14px; background: #163BA3; font-size: 26px; font-weight: 500; line-height: 48px; text-align: center }
+#complete { height: 72px; border-radius: 22px; background: #FFFFFF; color: #163BA3; font-size: 22px; font-weight: 700 }
+#resting { background: #E3A900 }
+#bar { position: absolute; left: 0; top: 0; bottom: 0; background: #FFC61A }
+#left { text-align: center; font: 700 136px/124px Barlow, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.02em }
+#next { text-align: center; font-size: 18px; font-weight: 600 }
+.controls { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px }
+.controls button { height: 56px; border-radius: 16px; background: rgba(255, 255, 255, 0.55); color: #14202B; font-size: 17px; font-weight: 600 }
+.controls #skip { background: #14202B; color: #FFFFFF }
+</style>
+</head>
+<body>
+<div class="test">
+  <p id="status">아직 보낸 것이 없어요</p>
+  <button id="start">운동 시작</button><button id="end">운동 종료</button>
+</div>
+
+<!-- 무게와 횟수의 −, +는 시험판에서 모양만 있다. -->
+<div class="panel" id="working"><div class="inner">
+  <div class="top"><span id="set"></span><span>끝나면 90초 쉬기</span></div>
+  <div class="values">
+    <div class="value"><div><b>40</b> kg</div><div class="steps"><span>−</span><span>+</span></div></div>
+    <div class="value"><div><b>12</b> 회</div><div class="steps"><span>−</span><span>+</span></div></div>
+  </div>
+  <button id="complete">세트 완료</button>
+</div></div>
+
+<div class="panel" id="resting" hidden><div id="bar"></div><div class="inner">
+  <div class="top"><span>쉬는 시간</span></div>
+  <div id="left"></div>
+  <div id="next"></div>
+  <div class="controls"><button id="minus">−10초</button><button id="plus">+10초</button><button id="skip">건너뛰기</button></div>
+</div></div>
+
+<script>
+const REST = 90;
+const $ = (id) => document.getElementById(id);
+const now = () => Date.now() / 1000;
+const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+let rest = null;      // 마지막 휴식. 끝난 뒤에도 늦게 온 변경을 거르려고 남겨 둔다.
+let setNumber = 2;
+let shown = false;
+
+const post = (message) => window.webkit?.messageHandlers?.workout?.postMessage(message);
+const status = (text) => { $('status').textContent = text; };
+
+function sendRest() {
+  status('워치로 보내는 중 (' + rest.revision + ')');
+  post({ type: 'rest', ...rest });
+  draw();
+}
+
+function change(endsAt) {
+  if (!rest || rest.endsAt <= now()) return;
+  rest = { ...rest, revision: rest.revision + 1, endsAt };
+  sendRest();
+}
+
+function draw() {
+  const t = now();
+  const resting = !!rest && rest.endsAt > t;
+  if (shown && !resting) setNumber += 1;
+  shown = resting;
+  $('working').hidden = resting;
+  $('resting').hidden = !resting;
+  $('set').textContent = setNumber + '세트';
+  if (!resting) return;
+  const left = rest.endsAt - t;
+  $('left').textContent = clock(Math.ceil(left));
+  $('next').textContent = rest.next;
+  $('bar').style.width = Math.min(100, left / rest.total * 100) + '%';
+}
+
+$('start').onclick = () => { status('워치 운동을 시작하는 중'); post({ type: 'start' }); };
+$('end').onclick = () => { status('운동 종료를 보냈어요'); post({ type: 'end' }); };
+$('complete').onclick = () => {
+  if (rest && rest.endsAt > now()) return;
+  rest = { setId: Date.now() + '-' + Math.random().toString(36).slice(2), revision: 0, endsAt: now() + REST, total: REST, next: '다음 40kg 12회' };
+  sendRest();
+};
+$('minus').onclick = () => change(Math.max(now() + 1, rest.endsAt - 10));
+$('plus').onclick = () => change(rest.endsAt + 10);
+$('skip').onclick = () => change(now());
+
+window.workoutEvent = (event) => {
+  if (event.type === 'delivered') status('delivered: 워치가 받았어요');
+  if (event.type === 'queued') status('queued: 워치가 연결되면 보내요');
+  if (event.type === 'watchInterrupted') status('watchInterrupted: 다른 운동이 시작돼 워치 기록이 끝났어요');
+  if (event.type === 'failed') status('failed: ' + event.reason);
+  if (event.type === 'rest' && rest && event.setId === rest.setId && event.revision > rest.revision) {
+    const { type, ...changed } = event;
+    rest = changed;
+    status('워치에서 바꿨어요 (' + rest.revision + ')');
+    draw();
+  }
+};
+
+setInterval(draw, 200);
+document.addEventListener('visibilitychange', draw);
+draw();
+</script>
+</body>
+</html>
