@@ -81,6 +81,10 @@ struct WatchHeader: View {
     }
 }
 
+private func clock(_ seconds: Int) -> String {
+    String(format: "%d:%02d", seconds / 60, seconds % 60)
+}
+
 struct RestScreen: View {
     let rest: RestMessage
     let extend: () -> Void
@@ -92,23 +96,26 @@ struct RestScreen: View {
                 WatchHeader(subtitle: "2/3세트 완료", u: u)
                 Spacer(minLength: 0)
                 VStack(spacing: 6 * u) {
-                    Text(timerInterval: rest.endsAt.addingTimeInterval(-3600)...rest.endsAt, countsDown: true, showsHours: false)
-                        .font(number(96 * u))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.restYellow)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .frame(height: 84 * u)
-                    TimelineView(.periodic(from: rest.endsAt, by: 1)) { context in
-                        let left = rest.endsAt.timeIntervalSince(context.date) / Double(max(rest.total, 1))
-                        Capsule().fill(Color.restTrack)
-                            .overlay(alignment: .leading) {
-                                Rectangle().fill(Color.restYellow).frame(width: 180 * u * min(1, max(0, left)))
-                            }
-                            .clipShape(.capsule)
+                    // 운동 기록 중에는 손목을 내려도 1초마다 다시 그릴 수 있다. 시스템 타이머 글자는 그때 초를 숨긴다.
+                    // 0.02초 늦게 그려 올림한 초가 한 칸 크게 나오지 않게 한다.
+                    TimelineView(.periodic(from: rest.endsAt.addingTimeInterval(-3600 + 0.02), by: 1)) { context in
+                        VStack(spacing: 6 * u) {
+                            Text(clock(remainingSeconds(until: rest.endsAt, now: context.date)))
+                                .font(number(96 * u))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.restYellow)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .frame(height: 84 * u)
+                            Capsule().fill(Color.restTrack)
+                                .overlay(alignment: .leading) {
+                                    let left = rest.endsAt.timeIntervalSince(context.date) / Double(max(rest.total, 1))
+                                    Rectangle().fill(Color.restYellow).frame(width: 180 * u * min(1, max(0, left)))
+                                }
+                                .clipShape(.capsule)
+                                .frame(width: 180 * u, height: 6 * u)
+                        }
                     }
-                    .frame(width: 180 * u, height: 6 * u)
                     Text(rest.next)
                         .font(.system(size: 16 * u, weight: .medium))
                         .foregroundStyle(.white)
