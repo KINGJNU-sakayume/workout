@@ -1,0 +1,93 @@
+name: Spike
+options:
+  bundleIdPrefix: com.kingjnu
+  deploymentTarget:
+    iOS: "18.0"
+    watchOS: "11.0"
+configFiles:
+  Debug: Local.xcconfig
+  Release: Local.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  WorkoutCore:
+    path: ../packages/WorkoutCore
+targets:
+  Spike:
+    type: application
+    platform: iOS
+    sources:
+      - path: Phone
+        excludes: [web, Info.plist]
+      - path: Fonts
+        excludes: ["*.txt"]
+        buildPhase: resources
+    dependencies:
+      - package: WorkoutCore
+      - target: SpikeWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kingjnu.workoutspike
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: Phone/Info.plist
+      properties:
+        CFBundleDisplayName: 워치 시험
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSHealthShareUsageDescription: &share 운동 시간과 심박수를 읽어 기록에 보여줘요.
+        NSHealthUpdateUsageDescription: &update 근력운동을 건강 앱에 저장해요.
+    entitlements:
+      path: Phone/Phone.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+  SpikeWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Watch
+        excludes: [Info.plist]
+      - path: Fonts
+        includes: ["Barlow*.ttf"]
+        buildPhase: resources
+    dependencies:
+      - package: WorkoutCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kingjnu.workoutspike.watch
+        TARGETED_DEVICE_FAMILY: "4"
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: 워치 시험
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.kingjnu.workoutspike
+        WKBackgroundModes: [workout-processing, audio]
+        UIAppFonts: [BarlowSemiCondensed-SemiBold.ttf, BarlowSemiCondensed-Bold.ttf]
+        NSHealthShareUsageDescription: *share
+        NSHealthUpdateUsageDescription: *update
+    entitlements:
+      path: Watch/Watch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+schemes:
+  Spike:
+    build:
+      targets:
+        Spike: all
+    run:
+      config: Debug
+  SpikeWatch:
+    build:
+      targets:
+        SpikeWatch: all
+    run:
+      config: Debug
