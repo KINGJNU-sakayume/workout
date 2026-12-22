@@ -1,5 +1,6 @@
 import Foundation
 import HealthKit
+import UIKit
 import WatchConnectivity
 import WorkoutCore
 
@@ -59,10 +60,22 @@ final class PhoneLink: NSObject {
         guard WCSession.default.isReachable else { return queue(message) }
         // 응답이 늦어 두 번 보내게 되어도 워치의 RestInbox가 같은 번호를 거른다.
         nonisolated(unsafe) let copy = message
-        WCSession.default.sendMessage(message) { @Sendable _ in
-            Task { @MainActor in self.emit(["type": "delivered"]) }
+        let isRest = message["type"] as? String == "rest"
+        let background = BackgroundTime()
+        WCSession.default.sendMessage(message) { @Sendable reply in
+            let recording = reply["recording"] as? Bool ?? false
+            Task { @MainActor in
+                // 운동 기록이 꺼져 있으면 손목을 내렸을 때 진동하지 않을 수 있다.
+                self.emit(isRest && !recording
+                    ? ["type": "failed", "reason": "워치 운동이 꺼져 있어요. 운동 시작을 눌러 주세요."]
+                    : ["type": "delivered"])
+                background.end()
+            }
         } errorHandler: { @Sendable _ in
-            Task { @MainActor in self.queue(copy) }
+            Task { @MainActor in
+                self.queue(copy)
+                background.end()
+            }
         }
     }
 
@@ -112,5 +125,21 @@ extension PhoneLink: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         receive(userInfo)
+    }
+}
+
+/// 폰을 바로 잠가도 전송 실패를 처리해 다시 보낼 때까지 앱이 멈추지 않게 한다.
+@MainActor
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

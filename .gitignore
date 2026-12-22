@@ -3,3 +3,4 @@ Local.xcconfig
 DerivedData/
 .build/
 .DS_Store
+.swiftpm/

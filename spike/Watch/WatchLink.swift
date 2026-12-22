@@ -61,7 +61,8 @@ extension WatchLink: WCSessionDelegate {
         _ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void
     ) {
         receive(message)
-        replyHandler([:])
+        nonisolated(unsafe) let reply = replyHandler
+        Task { @MainActor in reply(["recording": self.workout.isRecording]) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {

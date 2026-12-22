@@ -105,7 +105,7 @@ $('start').onclick = () => { status('워치 운동을 시작하는 중'); post({
 $('end').onclick = () => { status('운동 종료를 보냈어요'); post({ type: 'end' }); };
 $('complete').onclick = () => {
   if (rest && rest.endsAt > now()) return;
-  rest = { setId: Date.now() + '-' + Math.random().toString(36).slice(2), revision: 0, endsAt: now() + REST, total: REST, next: '다음 40kg 12회' };
+  rest = { setId: Date.now() + '-' + Math.random().toString(36).slice(2), revision: 0, endsAt: now() + REST, startedAt: now(), total: REST, next: '다음 40kg 12회' };
   sendRest();
 };
 $('minus').onclick = () => change(Math.max(now() + 1, rest.endsAt - 10));
@@ -117,7 +117,9 @@ window.workoutEvent = (event) => {
   if (event.type === 'queued') status('queued: 워치가 연결되면 보내요');
   if (event.type === 'watchInterrupted') status('watchInterrupted: 다른 운동이 시작돼 워치 기록이 끝났어요');
   if (event.type === 'failed') status('failed: ' + event.reason);
-  if (event.type === 'rest' && rest && event.setId === rest.setId && event.revision > rest.revision) {
+  // 번호가 같으면 먼저 끝나는 쪽을 따른다. WorkoutCore의 RestInbox와 같은 규칙이다.
+  if (event.type === 'rest' && rest && event.setId === rest.setId
+      && (event.revision > rest.revision || (event.revision === rest.revision && event.endsAt < rest.endsAt))) {
     const { type, ...changed } = event;
     rest = changed;
     status('워치에서 바꿨어요 (' + rest.revision + ')');

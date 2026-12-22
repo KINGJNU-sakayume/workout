@@ -97,12 +97,15 @@ final class WorkoutSession: NSObject {
         try await builder.finishWorkout()
     }
 
+    var isRecording: Bool { session != nil }
+
     private var phaseBetweenRests: Phase { session == nil ? .idle : .lifting }
 
     private func changeRest(_ newEnd: (RestMessage) -> Date) {
         guard case .resting(let rest) = phase else { return }
         let changed = RestMessage(
-            setId: rest.setId, revision: rest.revision + 1, endsAt: newEnd(rest), total: rest.total, next: rest.next
+            setId: rest.setId, revision: rest.revision + 1, endsAt: newEnd(rest), startedAt: rest.startedAt,
+            total: rest.total, next: rest.next
         )
         receive(changed)
         onLocalChange?(changed)
@@ -116,7 +119,8 @@ final class WorkoutSession: NSObject {
                 if Task.isCancelled { return }
             }
             guard let self, !Task.isCancelled, self.phase == .resting(message) else { return }
-            WKInterfaceDevice.current().play(.notification)
+            // 앱이 멈춰 있다가 늦게 깨어난 것이면 진동하지 않는다. 손목을 올릴 때의 뒤늦은 진동을 성공으로 잘못 세지 않게 한다.
+            if Date().timeIntervalSince(message.endsAt) < 2 { WKInterfaceDevice.current().play(.notification) }
             self.phase = .restOver(message)
         }
     }
