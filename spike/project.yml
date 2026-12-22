@@ -71,6 +71,7 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.kingjnu.workoutspike
         WKBackgroundModes: [workout-processing, audio]
+        UIBackgroundModes: [audio]
         UIAppFonts: [BarlowSemiCondensed-SemiBold.ttf, BarlowSemiCondensed-Bold.ttf]
         NSHealthShareUsageDescription: *share
         NSHealthUpdateUsageDescription: *update
