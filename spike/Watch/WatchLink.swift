@@ -78,9 +78,18 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
 
     func applicationDidFinishLaunching() {
         link = WatchLink(workout: workout)
+        EventLog.write("launch")
     }
 
+    func applicationDidBecomeActive() { EventLog.write("didBecomeActive") }
+    func applicationWillResignActive() { EventLog.write("willResignActive") }
+    func applicationDidEnterBackground() { EventLog.write("didEnterBackground") }
+    func applicationWillEnterForeground() { EventLog.write("willEnterForeground") }
+
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
-        Task { try? await workout.start() }
+        EventLog.write("handle start")
+        Task {
+            do { try await workout.start() } catch { EventLog.write("start failed code=\((error as NSError).code)") }
+        }
     }
 }

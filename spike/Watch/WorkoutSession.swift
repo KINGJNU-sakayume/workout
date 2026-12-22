@@ -8,7 +8,7 @@ import WorkoutCore
 final class WorkoutSession: NSObject {
     enum Phase: Equatable { case idle, lifting, resting(RestMessage), restOver(RestMessage), interrupted }
 
-    private(set) var phase: Phase = .idle
+    private(set) var phase: Phase = .idle { didSet { EventLog.write("phase \(phase.name) recording=\(isRecording)") } }
     @ObservationIgnored var onInterrupted: (() -> Void)?
     /// 워치에서 +10초나 건너뛰기를 눌러 휴식이 바뀌었을 때 부른다.
     @ObservationIgnored var onLocalChange: ((RestMessage) -> Void)?
@@ -56,6 +56,7 @@ final class WorkoutSession: NSObject {
 
     func receive(_ message: RestMessage) {
         let outcome = inbox.accept(message, now: Date())
+        EventLog.write("receive rev=\(message.revision) left=\(message.endsAt.timeIntervalSinceNow) outcome=\(outcome) recording=\(isRecording)")
         guard phase != .interrupted else { return }
         switch outcome {
         case .show:
@@ -116,8 +117,9 @@ final class WorkoutSession: NSObject {
         hapticTask = Task { [weak self] in
             while message.endsAt > Date() {
                 try? await Task.sleep(for: .seconds(message.endsAt.timeIntervalSinceNow), tolerance: .zero)
-                if Task.isCancelled { return }
+                if Task.isCancelled { return EventLog.write("haptic cancelled") }
             }
+            EventLog.write("haptic woke late=\(Date().timeIntervalSince(message.endsAt)) recording=\(self?.isRecording ?? false)")
             guard let self, !Task.isCancelled, self.phase == .resting(message) else { return }
             // 앱이 멈춰 있다가 늦게 깨어난 것이면 진동하지 않는다. 손목을 올릴 때의 뒤늦은 진동을 성공으로 잘못 세지 않게 한다.
             if Date().timeIntervalSince(message.endsAt) < 2 { WKInterfaceDevice.current().play(.notification) }
@@ -146,6 +148,7 @@ extension WorkoutSession: HKWorkoutSessionDelegate {
         _ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
         from fromState: HKWorkoutSessionState, date: Date
     ) {
+        Task { @MainActor in EventLog.write("session \(fromState.rawValue)->\(toState.rawValue)") }
         guard toState == .ended || toState == .stopped else { return }
         let id = ObjectIdentifier(workoutSession)
         Task { @MainActor in self.sessionStopped(id) }
@@ -153,7 +156,21 @@ extension WorkoutSession: HKWorkoutSessionDelegate {
 
     /// 다른 앱이 운동을 시작하면 `errorAnotherWorkoutSessionStarted`로 불린다.
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        let code = (error as NSError).code
+        Task { @MainActor in EventLog.write("session error code=\(code)") }
         let id = ObjectIdentifier(workoutSession)
         Task { @MainActor in self.sessionStopped(id) }
+    }
+}
+
+private extension WorkoutSession.Phase {
+    var name: String {
+        switch self {
+        case .idle: "idle"
+        case .lifting: "lifting"
+        case .resting: "resting"
+        case .restOver: "restOver"
+        case .interrupted: "interrupted"
+        }
     }
 }
