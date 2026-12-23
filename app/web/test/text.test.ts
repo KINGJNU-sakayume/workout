@@ -43,7 +43,7 @@ test('지난번 무게는 바뀐 곳에서만 다시 쓴다', () => {
 test('지난 메모는 그 운동에 메모를 남긴 가장 최근 날의 것이다', () => {
   const day = (date: string, exerciseId: string, ...texts: string[]): RecordFile => ({
     id: date, kind: 'routine', date, startedAt: `${date}T10:00:00Z`, endedAt: `${date}T11:00:00Z`, gym: '', exercises: [],
-    memos: texts.map((text) => ({ id: text, exerciseId, afterSet: 1, weight: null, reps: null, text })),
+    memos: texts.map((text) => ({ id: text, exerciseId, name: '운동', afterSet: 1, weight: null, reps: null, text })),
   })
   const records = [day('2026-12-09', 'a', '하나', '둘'), day('2026-12-02', 'a', '옛것'), day('2026-12-16', 'b', '다른 운동')]
   assert.deepEqual(pastMemo(records, 'a'), { date: '12월 9일', text: '하나\n둘' })

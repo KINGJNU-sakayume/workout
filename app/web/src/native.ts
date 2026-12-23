@@ -4,6 +4,8 @@ export interface Native {
   /** 파일에 다 쓴 뒤에만 끝난다. */
   write(name: string, value: unknown): Promise<void>
   remove(name: string): Promise<void>
+  /** 쓸 수 없는 파일을 지우지 않고 옆으로 옮긴다. */
+  setAside(name: string): Promise<void>
   /** 알림을 보내도 되는지 묻는다. 이미 답했으면 다시 묻지 않는다. */
   askForAlarm(): Promise<void>
   setRestAlarm(endsAt: number | null, body: string): Promise<void>

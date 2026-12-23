@@ -51,3 +51,12 @@ private let new = Data(#"{"set":2}"#.utf8)
     let store = try DocumentStore(directory: temporaryDirectory())
     #expect(throws: DocumentStore.InvalidName.self) { try store.write(old, to: name) }
 }
+@Test func documentCanBeSetAsideByName() throws {
+    let directory = temporaryDirectory()
+    let store = try DocumentStore(directory: directory)
+    try store.write(old, to: "records/a")
+    try store.setAside("records/a")
+    try store.setAside("records/none")
+    #expect(try store.readAll().isEmpty)
+    #expect(try Data(contentsOf: directory.appending(path: "records/a.broken")) == old)
+}

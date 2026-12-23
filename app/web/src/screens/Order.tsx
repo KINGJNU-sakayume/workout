@@ -1,6 +1,6 @@
 import { isFinished, type Active, type ActiveExercise } from '../domain/workout.ts'
 import { RestPill } from '../ui/Panels.tsx'
-import { Check, useNow } from '../ui/parts.tsx'
+import { Check, useNow, useScreen } from '../ui/parts.tsx'
 
 type Props = {
   a: Active; now: () => Date; confirming: boolean
@@ -8,6 +8,7 @@ type Props = {
 }
 
 export function Order({ a, now, confirming, onSelect, onConfirm, onEnd, onClose }: Props) {
+  useScreen(confirming ? 'end' : 'order')
   const time = useNow(now)
   const sets = a.exercises.flatMap((e) => e.sets)
   const done = sets.filter((s) => s.done).length

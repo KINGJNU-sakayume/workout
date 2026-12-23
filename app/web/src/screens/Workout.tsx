@@ -8,7 +8,7 @@ import {
 } from '../domain/workout.ts'
 import type { Store } from '../store.ts'
 import { RestPanel, WorkPanel } from '../ui/Panels.tsx'
-import { Check, Down, Notice, useNow } from '../ui/parts.tsx'
+import { Check, Down, Notice, useNow, useScreen } from '../ui/parts.tsx'
 import { Memo } from './Memo.tsx'
 import { Order } from './Order.tsx'
 
@@ -19,16 +19,21 @@ export function Workout({ store, now, onEnd, opened }: Props) {
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const a = store.active!
   const id = a.exercises[a.current].exercise.id
-  const end = () => onEnd(store.finishWorkout())
   const close = () => setSheet(null)
+  // 저장하지 못한 세트가 있으면 운동 화면으로 돌아가 알린다.
+  const end = async () => {
+    const record = await store.finishWorkout()
+    if (record === 'unsaved') close()
+    else onEnd(record)
+  }
   if (sheet === 'memo') {
     return <Memo store={store} now={now} draft={drafts[id] ?? ''} onDraft={(text) => setDrafts({ ...drafts, [id]: text })} onClose={close} />
   }
   if (sheet) {
-    return <Order a={a} now={now} confirming={sheet === 'end'} onConfirm={(yes) => setSheet(yes ? 'end' : 'order')} onEnd={end} onClose={close}
+    return <Order a={a} now={now} confirming={sheet === 'end'} onConfirm={(yes) => setSheet(yes ? 'end' : 'order')} onEnd={() => void end()} onClose={close}
       onSelect={(index) => { store.updateActive(goTo(a, index)); close() }} />
   }
-  return <Progress key={id} store={store} now={now} onOrder={() => setSheet('order')} onMemo={() => setSheet('memo')} onEnd={end} />
+  return <Progress key={id} store={store} now={now} onOrder={() => setSheet('order')} onMemo={() => setSheet('memo')} onEnd={() => void end()} />
 }
 
 const barClass = (a: Active, e: ActiveExercise, i: number) =>
@@ -55,6 +60,7 @@ function Progress({ store, now, onOrder, onMemo, onEnd }: {
   const past = pastMemo(store.records, e.exercise.id)
   const memo = a.memos.filter((m) => m.exerciseId === e.exercise.id).at(-1)
   const allDone = a.exercises.every(isFinished)
+  useScreen(allDone ? 'done' : resting ? 'rest' : 'work')
   // 마친 운동을 다시 열면 마지막 세트의 숫자를 고치고, 세트 완료로 하던 운동에 돌아간다.
   const index = at < 0 ? e.sets.length - 1 : at
 

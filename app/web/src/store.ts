@@ -1,10 +1,13 @@
 // 화면이 보는 데이터와 폰에 쓰는 순서. 화면은 바로 바뀌고, 저장은 될 때까지 다시 한다.
 import { changeDay, complete, type DayPlan } from '../../../packages/schedule/src/schedule.ts'
-import type { AppState, RecordFile } from './domain/types.ts'
+import { isCompleted, type AppState, type RecordFile } from './domain/types.ts'
+import { activityOf } from './domain/today.ts'
 import { addMemo, finish, localDate, start, type Active } from './domain/workout.ts'
+import { isActive, isRecord, isState } from './files.ts'
 import type { Native } from './native.ts'
 
 const REMOVED = Symbol('지울 파일')
+const LAST_STATE = 'state-last'
 const RETRY_SECONDS = [1, 2, 4, 5]
 
 /** 파일 이름에 쓸 수 있는 소문자와 숫자만 쓴다. */
@@ -29,6 +32,7 @@ export class Store {
   private writing: Promise<unknown> = Promise.resolve()
   private savedActive: Active | null
   private failures = 0
+  private ending: Promise<RecordFile | null | 'unsaved'> | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
 
   private constructor(native: Native, now: () => Date, state: AppState, records: RecordFile[], active: Active | null) {
@@ -42,9 +46,21 @@ export class Store {
 
   static async open(native: Native, now: () => Date, seed: AppState): Promise<Store> {
     const files = await native.readAll()
-    const records = Object.entries(files).filter(([name]) => name.startsWith('records/')).map(([, value]) => value as RecordFile)
-    const store = new Store(native, now, (files.state as AppState) ?? seed, records, (files.active as Active) ?? null)
-    if (!files.state) store.put('state', seed)
+    // 모양이 다른 파일은 지우지 않고 옆에 남긴 뒤, 나머지로 연다.
+    const records: RecordFile[] = []
+    for (const [name, value] of Object.entries(files)) {
+      const fits = name.startsWith('records/') ? isRecord : name === 'active' ? isActive : isState
+      if (!fits(value)) {
+        await native.setAside(name)
+        delete files[name]
+      } else if (name.startsWith('records/')) records.push(value as RecordFile)
+    }
+    // 루틴 파일을 잃으면 지난번에 열었을 때의 것으로 돌린다.
+    const state = (files.state ?? files[LAST_STATE] ?? seed) as AppState
+    const store = new Store(native, now, state, records, (files.active as Active) ?? null)
+    if (files.state) store.put(LAST_STATE, state)
+    else store.put('state', state)
+    store.countMissed()
     // 끝내는 도중에 꺼졌으면 남은 일을 마저 한다.
     const finished = store.active && records.find((r) => r.id === store.active!.id)
     if (finished) store.settle(finished, store.active!.planId)
@@ -63,7 +79,8 @@ export class Store {
 
   startWorkout(routineId: string): void {
     if (this.active) return
-    this.updateActive(start(this.state, routineId, this.records, this.now(), newId))
+    const active = start(this.state, routineId, this.records, this.now(), newId)
+    if (active.exercises.length > 0) this.updateActive(active)
   }
 
   updateActive(next: Active): void {
@@ -98,7 +115,14 @@ export class Store {
   }
 
   /** 기록, 차례, 하던 운동 지우기 순서로 쓴다. 어디서 꺼져도 다시 열 때 이어서 한다. */
-  finishWorkout(): RecordFile | null {
+  finishWorkout(): Promise<RecordFile | null | 'unsaved'> {
+    return this.ending ??= this.end().finally(() => { this.ending = undefined })
+  }
+
+  /** 폰에 없는 세트가 있으면 끝내지 않는다. 끝낸 뒤에는 저장 안 됨을 알릴 곳이 없다. */
+  private async end(): Promise<RecordFile | null | 'unsaved'> {
+    if (this.pending.has('active')) await this.flush()
+    if (this.unsaved.size > 0) return 'unsaved'
     if (!this.active) return null
     const { planId } = this.active
     const record = finish(this.active, this.now())
@@ -131,7 +155,7 @@ export class Store {
     const { today } = this
     const { schedule } = this.state
     // 오늘 이미 하나를 마쳤으면 차례는 벌써 움직였다. 오늘 더 할 것만 적어 둔다.
-    const next = this.records.some((r) => r.date === today)
+    const next = this.records.some((r) => r.date === today && isCompleted(r))
       ? { ...schedule, overrides: { ...schedule.overrides, [today]: plan } }
       : changeDay(schedule, today, today, plan)
     this.state = { ...this.state, schedule: next }
@@ -145,19 +169,32 @@ export class Store {
   }
 
   private settle(record: RecordFile, planId: string | undefined): void {
-    if (planId && !this.state.usedPlanIds.includes(planId)) {
+    const completed = isCompleted(record)
+    if (completed && planId && !this.state.usedPlanIds.includes(planId)) {
       this.state = { ...this.state, usedPlanIds: [...this.state.usedPlanIds, planId] }
     }
-    if (record.exercises.length > 0) this.count(record)
+    if (completed) this.count(record)
     else this.put('state', this.state)
     this.active = null
     this.put('active', REMOVED)
   }
 
+  /** 기록만 쓰고 꺼졌거나 루틴 파일을 되돌렸으면, 아직 세지 않은 기록을 한 날 순서대로 센다. */
+  private countMissed(): void {
+    const { countedRecordIds } = this.state.schedule
+    const missed = this.records.filter((r) => isCompleted(r) && !countedRecordIds.includes(r.id))
+    if (missed.length === 0) return
+    let { schedule } = this.state
+    for (const r of missed.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))) {
+      schedule = complete(schedule, { id: r.id, date: r.date, activity: activityOf(r) }, { today: r.date, laterRecordExists: false })
+    }
+    this.state = { ...this.state, schedule }
+    this.put('state', this.state)
+  }
+
   private count(record: RecordFile): void {
-    const activity = record.kind === 'run' ? { kind: 'run' as const } : { kind: 'routine' as const, routineId: record.routineId! }
     const laterRecordExists = this.records.some((r) => r.id !== record.id && Date.parse(r.startedAt) > Date.parse(record.startedAt))
-    const schedule = complete(this.state.schedule, { id: record.id, date: record.date, activity }, { today: this.today, laterRecordExists })
+    const schedule = complete(this.state.schedule, { id: record.id, date: record.date, activity: activityOf(record) }, { today: this.today, laterRecordExists })
     this.state = { ...this.state, schedule }
     this.put('state', this.state)
   }

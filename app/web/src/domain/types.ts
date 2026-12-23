@@ -20,7 +20,8 @@ export type Plan = {
   exercises: PlanExercise[]
 }
 
-export type Memo = { id: string; exerciseId: string; afterSet: number; weight: number | null; reps: number | null; text: string }
+/** 이름은 메모를 쓸 때의 것이다. 세트를 하나도 안 한 운동에도 쓸 수 있다. */
+export type Memo = { id: string; exerciseId: string; name: string; afterSet: number; weight: number | null; reps: number | null; text: string }
 export type DoneExercise = { exerciseId: string; name: string; load: Load; sets: (SetNumbers & { id: string })[]; note?: string }
 /** 이름을 함께 담아, 루틴을 고치거나 지워도 지난 기록은 바뀌지 않는다. */
 export type RecordFile = {
@@ -35,6 +36,9 @@ export type RecordFile = {
   exercises: DoneExercise[]
   memos: Memo[]
 }
+
+/** 하나라도 했을 때만 마친 것이다. 메모만 남긴 날은 차례도 넘기지 않는다. */
+export const isCompleted = (r: RecordFile) => r.kind === 'run' || r.exercises.length > 0
 
 export type AppState = {
   exercises: Exercise[]

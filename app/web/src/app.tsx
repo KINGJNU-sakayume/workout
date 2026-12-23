@@ -15,6 +15,7 @@ const native: Native = {
   },
   async write(name, value) { await ask('write', { name, text: JSON.stringify(value) }) },
   async remove(name) { await ask('remove', { name }) },
+  async setAside(name) { await ask('setAside', { name }) },
   async askForAlarm() { await ask('askForAlarm') },
   async setRestAlarm(endsAt, body) { await ask('restAlarm', { endsAt, body }) },
   async share(png) { await ask('share', { png }) },

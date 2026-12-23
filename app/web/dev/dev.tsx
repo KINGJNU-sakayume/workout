@@ -39,7 +39,7 @@ const pain = '다 펼 때 오른쪽 무릎 앞쪽이 당겨요. 발 위치가 �
 const records = [
   record('2026-12-16', {
     routineId: lower.id, routineName: lower.name, exercises: [done('leg-extension', 40, [10, 10, 9])],
-    memos: scene.startsWith('past-memo') ? [{ id: 'm', exerciseId: 'leg-extension', afterSet: 3, weight: 40, reps: 9, text: pain }] : [],
+    memos: scene.startsWith('past-memo') ? [{ id: 'm', exerciseId: 'leg-extension', name: '레그 익스텐션', afterSet: 3, weight: 40, reps: 9, text: pain }] : [],
   }),
   record('2026-12-19', { routineId: upper.id, routineName: upper.name, exercises: [done('push-up', null, [12, 10, 9])] }),
   record('2026-12-22', { kind: 'run' }),
@@ -113,6 +113,7 @@ const native: Native = {
   },
   async write() { if (broken) throw new Error('자리가 없음') },
   async remove() {},
+  async setAside() {},
   async askForAlarm() {},
   async setRestAlarm(endsAt, body) { console.log('알림', endsAt, body) },
   async share() {},
@@ -121,6 +122,7 @@ const native: Native = {
 }
 
 void mount(native, now, seed, options).then((store) => {
+  Object.assign(window, { store })
   // 1세트까지 저장된 뒤 2세트가 실패한 모습.
   if (scene === 'save-fail') {
     const a = store.active!

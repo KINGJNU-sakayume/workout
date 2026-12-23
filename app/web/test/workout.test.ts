@@ -142,7 +142,7 @@ test('메모에는 마친 세트 수와 그 세트의 숫자가 붙고, 빈 글�
   const a = doSet(doSet(begin({ id: 'a' }), 0, 0), 0, 1, 7)
   assert.deepEqual(addMemo(a, ' \n', ids()), a)
   assert.deepEqual(addMemo(a, ' 무릎이 당겨요 ', () => 'm').memos,
-    [{ id: 'm', exerciseId: 'a', afterSet: 2, weight: 40, reps: 7, text: '무릎이 당겨요' }])
+    [{ id: 'm', exerciseId: 'a', name: '운동 a', afterSet: 2, weight: 40, reps: 7, text: '무릎이 당겨요' }])
 })
 
 test('끝내면 마친 세트만 이름과 함께 남고 날짜는 시작한 날이다', () => {
@@ -157,4 +157,16 @@ test('세트도 메모도 없으면 기록이 없고, 메모만 있어도 기록
   const a = begin({ id: 'a' })
   assert.equal(finish(a, began), null)
   assert.equal(finish(addMemo(a, '오늘은 쉴래요', ids()), began)?.memos.length, 1)
+})
+
+test('끝내기를 잊으면 마지막 세트를 마친 때에 끝난 것으로 한다', () => {
+  const minutes = (n: number) => T + n * 60_000
+  const a = doSet(doSet(begin({ id: 'a' }), 0, 0, 12, minutes(5)), 0, 1, 12, minutes(10))
+  const ended = (after: number) => (Date.parse(finish(a, new Date(minutes(after)))!.endedAt) - T) / 60_000
+  assert.deepEqual([ended(30), ended(70), ended(71), ended(24 * 60)], [30, 70, 10, 10])
+  // 기록에는 세트의 숫자만 남긴다.
+  assert.deepEqual(Object.keys(finish(a, began)!.exercises[0].sets[0]), ['id', 'weight', 'reps'])
+})
+test('메모에 그때의 운동 이름을 담는다', () => {
+  assert.equal(addMemo(begin({ id: 'a' }), '아파요', ids()).memos[0].name, '운동 a')
 })

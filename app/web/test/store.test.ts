@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import type { AppState } from '../src/domain/types.ts'
+import type { AppState, RecordFile } from '../src/domain/types.ts'
 import { completeSet } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
 import { Store } from '../src/store.ts'
@@ -16,6 +16,8 @@ class FakePhone implements Native {
   async readAll() { return Object.fromEntries(Object.entries(this.files).map(([k, v]) => [k, JSON.parse(v)])) }
   async write(name: string, value: unknown) { const text = JSON.stringify(value); await null; this.use(); this.files[name] = text }
   async remove(name: string) { await null; this.use(); delete this.files[name] }
+  aside: string[] = []
+  async setAside(name: string) { this.aside.push(name); delete this.files[name] }
   async askForAlarm() {}
   async setRestAlarm() {}
   async share() {}
@@ -38,6 +40,11 @@ function doSet(store: Store): string {
   const id = a.exercises[a.current].sets.find((s) => !s.done)!.id
   store.updateActive(completeSet(a, id, clock.getTime()))
   return id
+}
+async function finished(store: Store): Promise<RecordFile> {
+  const record = await store.finishWorkout()
+  assert.ok(record && record !== 'unsaved')
+  return record
 }
 const recordNames = (phone: FakePhone) => Object.keys(phone.files).filter((n) => n.startsWith('records/'))
 const savedState = (phone: FakePhone): AppState => JSON.parse(phone.files.state)
@@ -97,13 +104,13 @@ for (const steps of [0, 1, 2, 3]) {
     doSet(store)
     await store.retry()
     phone.allowed = steps
-    assert.ok(store.finishWorkout())
+    assert.ok(await store.finishWorkout())
     await store.retry()
     phone.allowed = Infinity
     let again = await open(phone)
     // 기록을 쓰기 전에 꺼졌으면 하던 운동으로 돌아오고, 다시 끝낼 수 있다.
     assert.equal(again.active !== null, steps === 0)
-    if (again.active) again.finishWorkout()
+    if (again.active) await again.finishWorkout()
     await again.retry()
     again = await open(phone)
     assert.equal(again.active, null)
@@ -117,7 +124,7 @@ test('자정을 넘겨 끝내면 기록은 시작한 날이고 차례는 한 칸
   const { phone, store } = await working()
   at(25, 0, 20)
   doSet(store)
-  assert.equal(store.finishWorkout()!.date, '2026-12-24')
+  assert.equal(await finished(store).then((r) => r.date), '2026-12-24')
   await store.retry()
   assert.equal(savedState(phone).schedule.nextSlotId, 'slot-2')
 })
@@ -130,14 +137,14 @@ test('쓴 계획은 다음에 다시 쓰지 않는다', async () => {
   const store = await Store.open(phone, () => clock, { ...structuredClone(seed), plans })
   store.startWorkout('routine-1')
   doSet(store)
-  store.finishWorkout()
+  await store.finishWorkout()
   await store.retry()
   assert.deepEqual(savedState(phone).usedPlanIds, ['p'])
 })
 
 test('세트도 메모도 없이 끝내면 아무것도 남지 않는다', async () => {
   const { phone, store } = await working()
-  assert.equal(store.finishWorkout(), null)
+  assert.equal(await store.finishWorkout(), null)
   await store.retry()
   assert.deepEqual(Object.keys(phone.files), ['state'])
   assert.equal(savedState(phone).schedule.nextSlotId, 'slot-1')
@@ -146,7 +153,7 @@ test('세트도 메모도 없이 끝내면 아무것도 남지 않는다', async
 test('메모만 남기고 끝내면 기록은 남지만 마친 것은 아니다', async () => {
   const { phone, store } = await working()
   assert.equal(await store.saveMemo('어깨가 뻐근해요'), true)
-  store.finishWorkout()
+  await store.finishWorkout()
   await store.retry()
   assert.equal(recordNames(phone).length, 1)
   assert.equal(savedState(phone).schedule.nextSlotId, 'slot-1')
@@ -192,4 +199,92 @@ test('바뀌면 화면에 알린다', async () => {
   stop()
   doSet(store)
   assert.equal(calls, 1)
+})
+
+test('저장하지 못한 세트가 있으면 끝내지 않고, 저장된 뒤에는 끝낸다', async () => {
+  const { phone, store } = await working()
+  doSet(store)
+  await store.retry()
+  phone.allowed = 0
+  doSet(store) // 실패가 알려지기 전에 바로 끝내도 막는다
+  assert.equal(await store.finishWorkout(), 'unsaved')
+  assert.equal(store.active!.exercises[0].sets.filter((s) => s.done).length, 2)
+  assert.equal(store.unsaved.size, 1)
+  phone.allowed = Infinity
+  assert.equal((await finished(store)).exercises[0].sets.length, 2)
+})
+
+test('끝내기를 두 번 눌러도 기록은 하나다', async () => {
+  const { phone, store } = await working()
+  doSet(store)
+  const [a, b] = await Promise.all([store.finishWorkout(), store.finishWorkout()])
+  assert.equal(a, b)
+  await store.retry()
+  assert.equal(recordNames(phone).length, 1)
+})
+
+test('메모만 남긴 날에는 쓴 계획으로 세지 않는다', async () => {
+  at(24, 19)
+  const phone = new FakePhone()
+  const plans = [{ id: 'p', routineId: 'routine-1', approvedAt: '2026-12-24T00:00:00Z', routineExerciseIds: [], exercises: [] }]
+  const store = await Store.open(phone, () => clock, { ...structuredClone(seed), plans })
+  store.startWorkout('routine-1')
+  await store.saveMemo('오늘은 쉴래요')
+  await store.finishWorkout()
+  await store.retry()
+  assert.deepEqual(savedState(phone).usedPlanIds, [])
+})
+
+test('모양이 다른 파일은 따로 남기고 나머지로 연다', async () => {
+  const { phone, store } = await working()
+  doSet(store)
+  await store.finishWorkout()
+  await store.retry()
+  phone.files['records/bad'] = '{}'
+  phone.files.active = JSON.stringify({ id: 'x', exercises: [] })
+  const again = await open(phone)
+  assert.deepEqual(phone.aside.sort(), ['active', 'records/bad'])
+  assert.equal(again.active, null)
+  assert.equal(again.records.length, 1)
+})
+
+for (const broken of ['{}', undefined]) {
+  test(`루틴 파일이 ${broken ? '모양이 다르면' : '없어지면'} 지난번에 연 것으로 돌리고 차례는 기록으로 맞춘다`, async () => {
+    const { phone, store } = await working()
+    store.state = { ...store.state, routines: store.state.routines.map((r) => ({ ...r, name: `내 ${r.id}` })) }
+    store.changeToday({ kind: 'routine', routineId: 'routine-1' })
+    await store.retry()
+    const second = await open(phone)
+    await second.retry()
+    doSet(second)
+    await second.finishWorkout()
+    await second.retry()
+    if (broken) phone.files.state = broken
+    else delete phone.files.state
+    const again = await open(phone)
+    assert.equal(again.state.routines[0].name, '내 routine-1')
+    assert.equal(again.state.schedule.nextSlotId, 'slot-2')
+  })
+}
+
+test('러닝 기록만 쓰고 꺼졌으면 다시 열 때 차례를 넘긴다', async () => {
+  at(24, 19)
+  const phone = new FakePhone()
+  const store = await open(phone)
+  store.changeToday({ kind: 'run' })
+  store.state.schedule.nextSlotId = 'slot-2'
+  store.changeToday({ kind: 'run' })
+  await store.retry()
+  phone.allowed = 1
+  store.markRunDone()
+  await store.retry()
+  phone.allowed = Infinity
+  assert.equal((await open(phone)).state.schedule.nextSlotId, 'slot-3')
+})
+
+test('운동이 없는 루틴은 시작하지 않는다', async () => {
+  const store = await open(new FakePhone())
+  store.state = { ...store.state, routines: [{ id: 'empty', name: '빈 것', items: [] }] }
+  store.startWorkout('empty')
+  assert.equal(store.active, null)
 })

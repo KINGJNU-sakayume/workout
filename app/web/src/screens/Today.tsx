@@ -3,6 +3,7 @@ import { describe, todayExercises, type TodayExercise } from '../domain/numbers.
 import { choices, planName, restView, todayView } from '../domain/today.ts'
 import type { RecordFile } from '../domain/types.ts'
 import type { Store } from '../store.ts'
+import { useScreen } from '../ui/parts.tsx'
 
 function List({ rows }: { rows: { name: string; numbers: string }[] }) {
   return (
@@ -19,6 +20,7 @@ const finished = (record: RecordFile) => record.exercises.map(({ name, load, set
 type Props = { store: Store; onSummary: (record: RecordFile) => void; onNewRoutine: () => void }
 
 export function Today({ store, onSummary, onNewRoutine }: Props) {
+  useScreen('today')
   const [open, setOpen] = useState(false)
   const { state, records, today } = store
   if (state.routines.length === 0) {

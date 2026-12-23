@@ -2,6 +2,7 @@ import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { nextText } from './domain/text.ts'
 import type { AppState, RecordFile } from './domain/types.ts'
+import { presses } from './ui/press.ts'
 import type { Native } from './native.ts'
 import { Summary } from './screens/Summary.tsx'
 import { Today } from './screens/Today.tsx'
@@ -26,9 +27,8 @@ export function App({ store, native, now, opened, summary }: Props) {
   const { active } = store
   useEffect(() => { if (active) void native.askForAlarm().catch(() => {}) }, [active?.id])
   const endsAt = active?.rest?.endsAt ?? null
-  useEffect(() => {
-    void native.setRestAlarm(endsAt, active && endsAt ? nextText(active) : '').catch(() => {})
-  }, [endsAt])
+  const body = active && endsAt ? nextText(active) : ''
+  useEffect(() => { void native.setRestAlarm(endsAt, body).catch(() => {}) }, [endsAt, body])
 
   if (active) return <Workout store={store} now={now} onEnd={setShown} opened={opened} />
   if (shown) return <Summary record={shown} native={native} onClose={() => setShown(null)} />
@@ -41,15 +41,20 @@ export function App({ store, native, now, opened, summary }: Props) {
   )
 }
 
+const block = (e: Event) => {
+  if (presses.allows()) return
+  e.stopPropagation()
+  e.preventDefault()
+}
+
 /** 저장된 것을 읽지 못하면 빈 앱을 보여주지 않고 읽힐 때까지 다시 한다. */
 export async function mount(native: Native, now: () => Date, seed: AppState, options: Pick<Props, 'opened' | 'summary'> = {}): Promise<Store> {
-  for (;;) {
-    try {
-      const store = await Store.open(native, now, seed)
-      render(<App store={store} native={native} now={now} {...options} />, document.getElementById('app')!)
-      return store
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
-    }
+  let store: Store | undefined
+  while (!store) {
+    store = await Store.open(native, now, seed).catch(() => undefined)
+    if (!store) await new Promise((resolve) => setTimeout(resolve, 1000))
   }
+  document.addEventListener('click', block, true)
+  render(<App store={store} native={native} now={now} {...options} />, document.getElementById('app')!)
+  return store
 }

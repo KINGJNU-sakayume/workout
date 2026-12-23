@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
+import { presses } from './press.ts'
 
 /** 화면이 켜져 있는 동안만 다시 그린다. 시간은 늘 지금 시각에서 새로 계산한다. */
 export function useNow(now: () => Date): number {
@@ -11,6 +12,11 @@ export function useNow(now: () => Date): number {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', draw) }
   }, [])
   return now().getTime()
+}
+
+/** 지금 보이는 화면이나 아래 패널의 이름. 바뀌면 잠깐 누름을 받지 않는다. */
+export function useScreen(kind: string): void {
+  useLayoutEffect(() => presses.show(kind), [kind])
 }
 
 export const Check = () => (

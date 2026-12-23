@@ -44,6 +44,13 @@ public struct DocumentStore: Sendable {
         try FileManager.default.removeItem(at: file)
     }
 
+    /// 내용을 쓸 수 없는 파일을 지우지 않고 옆으로 옮긴다.
+    public func setAside(_ name: String) throws {
+        let file = try url(name)
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        try setAside(file)
+    }
+
     private func setAside(_ file: URL) throws {
         let base = file.deletingPathExtension()
         var target = base.appendingPathExtension("broken")

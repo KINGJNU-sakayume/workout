@@ -1,5 +1,5 @@
 import { planDays, type Activity, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
-import type { AppState, RecordFile } from './types.ts'
+import { isCompleted, type AppState, type RecordFile } from './types.ts'
 
 export const RUN = '러닝'
 export const REST = '휴식'
@@ -7,7 +7,7 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
 const same = (a: DayPlan, b: DayPlan) =>
   a.kind === 'routine' && b.kind === 'routine' ? a.routineId === b.routineId : a.kind === b.kind
-const activityOf = (r: RecordFile): Activity => (r.kind === 'run' ? { kind: 'run' } : { kind: 'routine', routineId: r.routineId! })
+export const activityOf = (r: RecordFile): Activity => (r.kind === 'run' ? { kind: 'run' } : { kind: 'routine', routineId: r.routineId! })
 const unique = <T extends DayPlan>(plans: T[]) => plans.filter((p, i) => plans.findIndex((q) => same(p, q)) === i)
 
 export function planName(state: AppState, plan: DayPlan): string {
@@ -17,7 +17,7 @@ export function planName(state: AppState, plan: DayPlan): string {
 
 /** 오늘 할 것, 또는 오늘 마친 것. 마친 뒤 다른 것을 고르면 그것을 할 차례가 된다. */
 export function todayView(state: AppState, records: RecordFile[], today: string): { plan: DayPlan; name: string; done?: RecordFile } {
-  const finished = records.filter((r) => r.date === today).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+  const finished = records.filter((r) => r.date === today && isCompleted(r)).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
   const chosen = state.schedule.overrides[today]
   const more = chosen && chosen.kind !== 'rest' && !finished.some((r) => same(activityOf(r), chosen))
   const done = more ? undefined : finished[0]
@@ -59,7 +59,7 @@ export function restView(state: AppState, records: RecordFile[], today: string):
 } {
   const order = state.schedule.mode === 'cycle' ? state.schedule.slots.map((s) => s.activity) : state.schedule.weekly
   const last = unique(order.filter((p) => p.kind !== 'rest')).map((plan) => {
-    const dates = records.filter((r) => same(activityOf(r), plan)).map((r) => dayNumber(r.date))
+    const dates = records.filter((r) => isCompleted(r) && same(activityOf(r), plan)).map((r) => dayNumber(r.date))
     return { name: planName(state, plan), days: dates.length ? dayNumber(today) - Math.max(...dates) : null }
   })
   const days = planDays(state.schedule, today, 15).slice(1)

@@ -2,11 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { numbersText } from '../domain/text.ts'
 import type { Store } from '../store.ts'
 import { RestPill } from '../ui/Panels.tsx'
-import { Notice, useNow } from '../ui/parts.tsx'
+import { Notice, useNow, useScreen } from '../ui/parts.tsx'
 
 type Props = { store: Store; now: () => Date; draft: string; onDraft: (text: string) => void; onClose: () => void }
 
 export function Memo({ store, now, draft, onDraft, onClose }: Props) {
+  useScreen('memo')
   const [failed, setFailed] = useState(false)
   const saving = useRef(false)
   const time = useNow(now)

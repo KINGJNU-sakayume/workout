@@ -2,7 +2,7 @@
 import { todayExercises } from './numbers.ts'
 import type { AppState, DoneExercise, Exercise, Memo, RecordFile, Rule, SetNumbers } from './types.ts'
 
-export type ActiveSet = SetNumbers & { id: string; done: boolean }
+export type ActiveSet = SetNumbers & { id: string; done: boolean; doneAt?: number }
 export type ActiveExercise = { exercise: Exercise; sets: ActiveSet[]; rest: number; rule?: Rule; note?: string; weightUnset?: boolean }
 /** 남은 초가 아니라 끝나는 시각(1970년 기준 밀리초)을 담는다. */
 export type Rest = { setId: string; endsAt: number; total: number }
@@ -90,7 +90,7 @@ function adjust(a: Active, index: number, setIndex: number): Active {
 export function completeSet(a: Active, setId: string, now: number): Active {
   const at = find(a, setId)
   if (!at || at.exercise !== a.current || at.set !== nextSet(a.exercises[at.exercise])) return a
-  let next = withSets(a, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: true } : s)))
+  let next = withSets(a, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: true, doneAt: now } : s)))
   next = adjust(next, at.exercise, at.set)
   const { rest: total } = a.exercises[at.exercise]
   const unfinished = next.exercises.findIndex((e) => !isFinished(e))
@@ -105,7 +105,7 @@ export function uncheckSet(a: Active, setId: string): Active {
   if (!at || !a.exercises[at.exercise].sets[at.set].done) return a
   let next = a.adjustment?.bySetId === setId ? undoAdjustment(a) : a
   if (next.rest?.setId === setId) next = skipRest(next)
-  return withSets(next, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: false } : s)))
+  return withSets(next, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: false, doneAt: undefined } : s)))
 }
 
 export function setNumbers(a: Active, setId: string, n: SetNumbers): Active {
@@ -152,10 +152,13 @@ export function addMemo(a: Active, text: string, newId: () => string): Active {
   const done = sets.filter((s) => s.done)
   const last = done.at(-1)
   return { ...a, memos: [...a.memos, {
-    id: newId(), exerciseId: exercise.id, afterSet: done.length,
+    id: newId(), exerciseId: exercise.id, name: exercise.name, afterSet: done.length,
     weight: last?.weight ?? null, reps: last?.reps ?? null, text: text.trim(),
   }] }
 }
+
+/** 마지막 세트 뒤로 이만큼 지나 끝냈으면 끝내기를 잊은 것으로 본다. */
+const FORGOTTEN = 60 * 60_000
 
 export function finish(a: Active, now: Date): RecordFile | null {
   const exercises = a.exercises.flatMap(({ exercise, sets, note }): DoneExercise[] => {
@@ -163,8 +166,10 @@ export function finish(a: Active, now: Date): RecordFile | null {
     return done.length ? [{ exerciseId: exercise.id, name: exercise.name, load: exercise.load, sets: done, ...(note ? { note } : {}) }] : []
   })
   if (exercises.length === 0 && a.memos.length === 0) return null
+  const last = Math.max(...a.exercises.flatMap((e) => e.sets.map((s) => s.doneAt ?? 0)), Date.parse(a.startedAt))
+  const endedAt = now.getTime() - last > FORGOTTEN ? new Date(last) : now
   return {
     id: a.id, kind: 'routine', routineId: a.routineId, routineName: a.routineName, date: a.date,
-    startedAt: a.startedAt, endedAt: now.toISOString(), gym: a.gym, exercises, memos: a.memos,
+    startedAt: a.startedAt, endedAt: endedAt.toISOString(), gym: a.gym, exercises, memos: a.memos,
   }
 }

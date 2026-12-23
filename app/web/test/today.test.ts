@@ -16,7 +16,8 @@ const state = (activities: Activity[], next: number, over: Partial<AppState['sch
 })
 const abc = [r('r0'), run, r('r1')]
 const record = (date: string, activity: Activity, name = '그때 이름'): RecordFile => ({
-  id: `${date}-${name}`, date, startedAt: `${date}T10:00:00Z`, endedAt: `${date}T11:00:00Z`, gym: '', exercises: [], memos: [],
+  id: `${date}-${name}`, date, startedAt: `${date}T10:00:00Z`, endedAt: `${date}T11:00:00Z`, gym: '', memos: [],
+  exercises: [{ exerciseId: 'e', name: '운동', load: 'weight', sets: [{ id: 's', weight: 10, reps: 10 }] }],
   ...(activity.kind === 'routine' ? { kind: 'routine', routineId: activity.routineId, routineName: name } : { kind: 'run' }),
 })
 const names = (s: AppState, plans: DayPlan[]) => plans.map((p) => planName(s, p))
@@ -63,4 +64,11 @@ test('쉬는 날에는 마지막으로 한 지 며칠 됐는지와 다음에 할
   const more = { ...s, schedule: { ...s.schedule, overrides: { [today]: rest, '2026-12-24': rest } } }
   assert.equal(restView(more, [], today).next?.title, '금요일은 하체')
   assert.equal(restView(s, records, today).last[1].days, 0)
+})
+
+test('세트 없이 메모만 남긴 날은 마친 날이 아니다', () => {
+  const memoOnly = { ...record(today, r('r1')), exercises: [] }
+  assert.equal(todayView(state(abc, 1), [memoOnly], today).done, undefined)
+  const s = { ...state(abc, 1) }
+  assert.equal(restView(s, [memoOnly], today).last.every((l) => l.days === null), true)
 })

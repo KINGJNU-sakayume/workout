@@ -48,6 +48,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
         case "remove":
             guard let name = body["name"] as? String else { throw BadMessage() }
             try documents().remove(name)
+        case "setAside":
+            guard let name = body["name"] as? String else { throw BadMessage() }
+            try documents().setAside(name)
         case "askForAlarm":
             alarm.askPermission()
         case "restAlarm":

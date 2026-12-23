@@ -18,14 +18,14 @@ final class RestAlarm: NSObject, UNUserNotificationCenterDelegate {
     /// 같은 이름으로 예약하면 전 알림을 대신한다.
     func set(endsAt: Date?, body: String) {
         center.removeDeliveredNotifications(withIdentifiers: [id])
-        guard let endsAt, endsAt.timeIntervalSinceNow > 0 else {
+        guard let left = endsAt?.timeIntervalSinceNow, left > 0 else {
             center.removePendingNotificationRequests(withIdentifiers: [id])
             return
         }
         let content = UNMutableNotificationContent()
         content.body = body
         content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: endsAt.timeIntervalSinceNow, repeats: false)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
