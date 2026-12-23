@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import type { AppState, RecordFile } from '../src/domain/types.ts'
 import { todayView } from '../src/domain/today.ts'
 import { renameRoutine } from '../src/domain/edit.ts'
-import { completeSet, setNumbers, startCardio } from '../src/domain/workout.ts'
+import { completeSet, setNumbers, startTimer } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
 import { Store } from '../src/store.ts'
 
@@ -21,7 +21,7 @@ class FakePhone implements Native {
   aside: string[] = []
   async setAside(name: string) { this.aside.push(name); delete this.files[name] }
   async askForAlarm() {}
-  async setRestAlarm() {}
+  async setAlarm() {}
   async renewal() { return null }
   async share() {}
   async savePhoto() { return 'saved' as const }
@@ -48,7 +48,7 @@ function doSet(store: Store): string {
 function runFor(store: Store, minutes: number, speed = 9): void {
   const a = store.active!
   const { id } = a.exercises[0].sets[0]
-  store.updateActive(startCardio(setNumbers(a, id, { weight: null, reps: minutes * 60, speed }), id, clock.getTime()))
+  store.updateActive(startTimer(setNumbers(a, id, { weight: null, reps: minutes * 60, speed }), id, clock.getTime()))
   clock = new Date(clock.getTime() + minutes * 60_000)
   store.settleTimer()
 }
@@ -345,7 +345,7 @@ test('하는 중에 앱이 꺼졌다가 끝난 뒤에 열리면 계획한 시간
   const { phone, store } = await runDay()
   store.startRun()
   const { id } = store.active!.exercises[0].sets[0]
-  store.updateActive(startCardio(setNumbers(store.active!, id, { weight: null, reps: 1200, speed: 8 }), id, clock.getTime()))
+  store.updateActive(startTimer(setNumbers(store.active!, id, { weight: null, reps: 1200, speed: 8 }), id, clock.getTime()))
   await store.retry()
   const end = clock.getTime() + 20 * 60_000
   at(24, 19, 10)

@@ -1,13 +1,13 @@
 // 운동을 시작해서 끝낼 때까지의 규칙. 저장과 화면은 모른다.
 import { asksDistance, beforeFields, cardioNumbers, RUN_EXERCISE, wholeMinutes } from './cardio.ts'
 import { lastSets, todayExercises } from './numbers.ts'
-import { unitOf, weightless, type AppState, type DoneExercise, type Exercise, type Memo, type RecordFile, type Rule, type SetNumbers } from './types.ts'
+import { isTimed, unitOf, weightless, type AppState, type DoneExercise, type Exercise, type Memo, type RecordFile, type Rule, type SetNumbers } from './types.ts'
 
 export type ActiveSet = SetNumbers & { id: string; done: boolean; doneAt?: number }
 export type ActiveExercise = { exercise: Exercise; sets: ActiveSet[]; rest: number; rule?: Rule; note?: string }
 /** 남은 초가 아니라 끝나는 시각(1970년 기준 밀리초)을 담는다. */
 export type Rest = { setId: string; endsAt: number; total: number }
-/** 하고 있는 유산소. 화면을 끄거나 앱이 꺼져도 맞게 끝나는 시각을 담는다. */
+/** 재고 있는 유산소나 버티는 운동. 화면을 끄거나 앱이 꺼져도 맞게 끝나는 시각을 담는다. 버티는 운동은 자세를 잡을 동안 `startedAt`이 아직 오지 않았다. */
 export type Timer = { setId: string; startedAt: number; endsAt: number }
 export type Adjustment = { exerciseId: string; bySetId: string; before: ActiveSet[]; text: string }
 export type Active = {
@@ -128,6 +128,7 @@ export function completeSet(a: Active, setId: string, now: number): Active {
   if (needsWeight(a.exercises[at.exercise], a.exercises[at.exercise].sets[at.set])) return a
   let next = withSets(leaveDistance(a), at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: true, doneAt: now } : s)))
   next = adjust(next, at.exercise, at.set)
+  if (next.timer?.setId === setId) next = withoutTimer(next)
   const { rest: total } = a.exercises[at.exercise]
   const unfinished = next.exercises.findIndex((e) => !isFinished(e))
   if (unfinished < 0) return skipRest(next)
@@ -140,7 +141,8 @@ export function completeSet(a: Active, setId: string, now: number): Active {
 export function markDone(a: Active, setId: string, now: number): Active {
   const at = find(a, setId)
   if (!at) return a
-  const next = withSets(a, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: true, doneAt: now } : s)))
+  let next = withSets(a, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: true, doneAt: now } : s)))
+  if (next.timer?.setId === setId) next = withoutTimer(next)
   const unfinished = next.exercises.findIndex((e) => !isFinished(e))
   if (unfinished < 0) return skipRest(next)
   const finishedNow = at.exercise === a.current && isFinished(next.exercises[a.current])
@@ -212,27 +214,39 @@ function leaveDistance(a: Active): Active {
     ? { ...a, exercises: a.exercises.map((e) => (awaitsDistance(e) ? { ...e, sets: e.sets.map((s) => ({ ...s, distance: null })) } : e)) } : a
 }
 
-/** 유산소를 시작하거나, 하고 있는 것의 끝나는 시각을 바꾼다. 한 번에 하나만 한다. */
+/** 버티는 운동을 시작하면 자세를 잡도록 먼저 이만큼 센다. */
+export const READY = 5000
+const isHold = (a: Active, setId: string) => a.exercises.some((e) => e.exercise.load === 'time' && e.sets.some((s) => s.id === setId))
+const wholeSeconds = (seconds: number) => Math.max(1, Math.round(seconds))
+
+/** 재기 시작하거나, 재고 있는 것의 끝나는 시각을 바꾼다. 한 번에 하나만 잰다. 버티는 운동은 시작하는 시각까지 당기면 취소한 것이다. */
 export function setTimer(a: Active, setId: string, now: number, endsAt: number): Active {
   const at = find(a, setId)
-  if (!at || a.exercises[at.exercise].exercise.load !== 'cardio' || a.exercises[at.exercise].sets[at.set].done) return a
+  if (!at || !isTimed(a.exercises[at.exercise].exercise.load) || a.exercises[at.exercise].sets[at.set].done) return a
   if (a.timer && a.timer.setId !== setId) return a
   if (!a.timer && missingField(a.exercises[at.exercise], a.exercises[at.exercise].sets[at.set])) return a
-  const startedAt = a.timer?.startedAt ?? now
-  const next = withSets(leaveDistance(a), at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, reps: wholeMinutes((endsAt - startedAt) / 1000) } : s)))
+  const hold = isHold(a, setId)
+  const startedAt = a.timer?.startedAt ?? now + (hold ? READY : 0)
+  if (hold && endsAt <= startedAt) return a.timer ? withoutTimer(a) : a
+  const seconds = (endsAt - startedAt) / 1000
+  const next = withSets(leaveDistance(a), at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, reps: hold ? wholeSeconds(seconds) : wholeMinutes(seconds) } : s)))
   return { ...(a.timer ? next : { ...skipRest(next), current: at.exercise }), timer: { setId, startedAt, endsAt } }
 }
 
-export function startCardio(a: Active, setId: string, now: number): Active {
+export function startTimer(a: Active, setId: string, now: number): Active {
   const set = a.exercises.flatMap((e) => e.sets).find((s) => s.id === setId)
-  return set && !a.timer ? setTimer(a, setId, now, now + set.reps * 1000) : a
+  return set && !a.timer ? setTimer(a, setId, now, now + (isHold(a, setId) ? READY : 0) + set.reps * 1000) : a
 }
+
+/** 자세를 잡는 동안에만 취소한다. 그 뒤에는 `마치기`로 한 만큼 남긴다. */
+export const cancelTimer = (a: Active, now: number): Active => (a.timer && now < a.timer.startedAt ? withoutTimer(a) : a)
 
 const LONGEST = 99 * 60_000
 export function changeTimer(a: Active, seconds: number, now: number): Active {
   const { timer } = a
   if (!timer || timer.endsAt <= now) return a
-  return setTimer(a, timer.setId, now, Math.max(now, Math.min(timer.startedAt + LONGEST, timer.endsAt + seconds * 1000)))
+  const least = isHold(a, timer.setId) ? Math.max(now, timer.startedAt + 1000) : now
+  return setTimer(a, timer.setId, now, Math.max(least, Math.min(timer.startedAt + LONGEST, timer.endsAt + seconds * 1000)))
 }
 
 /** 유산소를 마친 것으로 적는다. 거리를 묻는 운동이면 답할 때까지 그 자리에 있는다. */
@@ -255,15 +269,28 @@ export function onward(a: Active): Active {
   return unfinished < 0 ? skipRest(a) : { ...a, current: unfinished }
 }
 
+/** 버틴 만큼 적고 다른 세트처럼 쉰다. 그 사이 다른 운동으로 옮겼으면 적기만 한다. */
+export function doneSet(a: Active, setId: string, n: SetNumbers, now: number): Active {
+  const at = find(a, setId)
+  if (!at || a.exercises[at.exercise].sets[at.set].done) return a
+  const { exercise: index, set } = at
+  const from = a.exercises[index].sets[set]
+  const next = n.weight === from.weight && n.reps === from.reps ? a : setNumbers(a, setId, n, true)
+  const here = index === a.current || isFinished(a.exercises[a.current])
+  return here && nextSet(a.exercises[index]) === set ? completeSet({ ...next, current: index }, setId, now) : markDone(next, setId, now)
+}
+
 /** 지금까지 한 시간만큼 저장한다. 끝나는 시각이 지났으면 그때 끝난 것이다. */
-export function finishCardio(a: Active, now: number): Active {
+export function finishTimer(a: Active, now: number): Active {
   const { timer } = a
   if (!timer) return a
   const at = Math.min(now, timer.endsAt)
-  return doneCardio(a, timer.setId, (at - timer.startedAt) / 1000, at)
+  const seconds = (at - timer.startedAt) / 1000
+  if (!isHold(a, timer.setId)) return doneCardio(a, timer.setId, seconds, at)
+  return seconds <= 0 ? withoutTimer(a) : doneSet(a, timer.setId, { weight: null, reps: wholeSeconds(seconds) }, at)
 }
 
-export const settleCardio = (a: Active, now: number): Active => (a.timer && a.timer.endsAt <= now ? finishCardio(a, now) : a)
+export const settleTimer = (a: Active, now: number): Active => (a.timer && a.timer.endsAt <= now ? finishTimer(a, now) : a)
 
 export function setDistance(a: Active, setId: string, distance: number | null): Active {
   const at = find(a, setId)
@@ -286,9 +313,15 @@ export function addMemo(a: Active, text: string, newId: () => string, index = a.
 /** 마지막 세트 뒤로 이만큼 지나 끝냈으면 끝내기를 잊은 것으로 본다. */
 const FORGOTTEN = 60 * 60_000
 
+/** 첫 세트를 한 순서. 시간을 재는 운동은 끝낸 시각이 적혀 있어 한 시간만큼 앞으로 본다. */
+function inOrderDone(list: ActiveExercise[]): ActiveExercise[] {
+  const began = ({ exercise, sets }: ActiveExercise) => Math.min(...sets.map((s) => (s.done && s.doneAt !== undefined ? s.doneAt - (isTimed(exercise.load) ? s.reps * 1000 : 0) : Infinity)))
+  return list.map((e) => ({ e, at: began(e) })).sort((x, y) => (x.at === y.at ? 0 : x.at - y.at)).map(({ e }) => e)
+}
+
 export function finish(started: Active, now: Date): RecordFile | null {
-  const a = finishCardio(started, now.getTime())
-  const exercises = a.exercises.flatMap(({ exercise, sets, note }): DoneExercise[] => {
+  const a = finishTimer(started, now.getTime())
+  const exercises = inOrderDone(a.exercises).flatMap(({ exercise, sets, note }): DoneExercise[] => {
     const done = sets.filter((s) => s.done).map(({ id, weight, reps, incline, speed, distance }) => ({
       id, weight, reps, ...(incline != null && { incline }), ...(speed != null && { speed }), ...(distance != null && { distance }),
     }))

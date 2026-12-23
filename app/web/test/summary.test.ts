@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { summary } from '../src/domain/summary.ts'
+import { shareRows, summary } from '../src/domain/summary.ts'
 import type { Load, RecordFile, SetNumbers } from '../src/domain/types.ts'
 
 type Row = [string, Load, [number | null, number][]]
@@ -9,44 +9,25 @@ const record = (...rows: Row[]): RecordFile => ({
   exercises: rows.map(([name, load, sets]) => ({ exerciseId: name, name, load,
     sets: sets.map(([weight, reps], i): SetNumbers & { id: string } => ({ id: `${i}`, weight, reps })) })),
 })
-const total = (row: { blocks: { width: number }[] }) => row.blocks.reduce((sum, b) => sum + b.width, 0)
 
-test('그림 24의 운동을 그대로 합친다', () => {
+test('걸린 시간, 세트, 들어 올린 무게를 합친다', () => {
   const s = summary(record(
     ['고블릿 스쿼트', 'weight', [[16, 12], [16, 12], [16, 12]]],
     ['레그 익스텐션', 'weight', [[40, 12], [40, 7], [35, 10]]],
-    ['라잉 레그컬', 'weight', [[30, 12], [30, 12], [30, 11]]],
-    ['힙 어브덕션', 'weight', [[45, 15], [45, 15]]],
-    ['힙 어덕션', 'weight', [[45, 15], [45, 14]]],
+    ['어시스트 풀업', 'assist', [[30, 10]]], ['맨몸', 'bodyweight', [[null, 9]]], ['빈 무게', 'weight', [[null, 10]]], ['사이클', 'cardio', [[null, 300]]],
   ))
-  assert.deepEqual([s.minutes, s.sets, s.volume], [48, 13, 5391])
-  assert.equal(s.rows[1].blocks[1].text, '40×7')
-  assert.equal(total(s.rows[3]), 1)
-  assert.ok(Math.abs(s.rows[0].blocks[0].width - 192 / 1350) < 1e-9)
+  assert.deepEqual([s.minutes, s.sets, s.volume], [48, 9, 1686])
 })
 
-test('도와주는 무게와 맨몸은 합에서 빠지고 횟수로 그린다', () => {
-  const s = summary(record(
-    ['가', 'weight', [[10, 10]]], ['나', 'assist', [[30, 10], [30, 8]]], ['다', 'bodyweight', [[null, 9]]],
-  ))
-  assert.deepEqual([s.sets, s.volume], [4, 100])
-  assert.deepEqual(s.rows[1].blocks.map((b) => b.text), ['10회', '8회'])
-  assert.equal(total(s.rows[1]), 1)
-  assert.equal(s.rows[2].blocks[0].width, 0.5)
-})
-
-test('무게를 적지 않은 세트도 그릴 수 있다', () => {
-  const s = summary(record(['가', 'weight', [[null, 10]]]))
-  assert.deepEqual(s.rows[0].blocks, [{ text: '10회', width: 1 }])
-  assert.equal(s.volume, 0)
-})
-
-test('유산소는 세트 수와 막대에 넣지 않고 한 줄씩 쓴다', () => {
-  const strength: Row = ['맨몸', 'bodyweight', [[null, 10], [null, 10]]]
-  const s = summary({ ...record(strength), exercises: [
-    { exerciseId: 'c', name: '사이클', load: 'cardio', sets: [{ id: '1', weight: null, reps: 300, distance: 2 }] }, ...record(strength).exercises,
-    { exerciseId: 'w', name: '걷기', load: 'cardio', sets: [{ id: '2', weight: null, reps: 1200, incline: 10, speed: 5 }] },
-  ] })
-  assert.deepEqual([s.sets, s.rows.length, s.rows[0].blocks[0].width], [2, 1, 0.5])
-  assert.deepEqual(s.cardio, [{ name: '사이클', text: '5분, 2.0km' }, { name: '걷기', text: '10%, 5.0km/h, 20분' }])
+test('결과 이미지에는 한 순서대로 무게와 세트 수, 횟수를 쓴다', () => {
+  const cardio = (name: string, more: object) => ({ exerciseId: name, name, load: 'cardio' as const, sets: [{ id: name, weight: null, reps: 300, ...more }] })
+  const strength = record(
+    ['레그 프레스', 'weight', [[45, 8], [40, 10], [40, 10]]], ['풀업', 'assist', [[20, 8], [20, 7]]], ['푸쉬업', 'bodyweight', [[null, 12], [null, 10]]],
+    ['플랭크', 'time', [[null, 30], [null, 30], [null, 22]]], ['빈 무게', 'weight', [[null, 10]]],
+  )
+  const rows = shareRows({ ...strength, exercises: [cardio('사이클', { distance: 2 }), ...strength.exercises, cardio('걷기', { incline: 10, speed: 5 })] })
+  assert.deepEqual(rows.map((r) => [r.name, ...r.lines.map((l) => `${l.main} | ${l.side}`)]), [
+    ['사이클', '5분 | 2.0km'], ['레그 프레스', '45kg 1세트 | 8회', '40kg 2세트 | 10, 10회'], ['풀업', '20kg 도움 2세트 | 8, 7회'],
+    ['푸쉬업', '2세트 | 12, 10회'], ['플랭크', '30초 2세트 | ', '22초 1세트 | '], ['빈 무게', '1세트 | 10회'], ['걷기', '5분 | 10%, 5.0km/h'],
+  ])
 })

@@ -10,7 +10,8 @@ export interface Native {
   setAside(name: string): Promise<void>
   /** 알림을 보내도 되는지 묻는다. 이미 답했으면 다시 묻지 않는다. */
   askForAlarm(): Promise<void>
-  setRestAlarm(endsAt: number | null, body: string): Promise<void>
+  /** 쉬는 시간과, 재고 있는 운동이 끝날 때의 알림. 폰이 잠겨 앱이 멈춰도 울리도록 둘을 따로 예약한다. */
+  setAlarm(kind: 'rest' | 'timer', endsAt: number | null, body: string): Promise<void>
   /** 앱이 만료되기 전에 알리도록 예약하거나 지우고, 만료 시각을 돌려준다. 읽을 수 없으면 null이다. */
   renewal(on: boolean): Promise<number | null>
   share(pngBase64: string): Promise<void>

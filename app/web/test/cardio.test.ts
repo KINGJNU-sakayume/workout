@@ -8,7 +8,7 @@ import { describe, todayExercises } from '../src/domain/numbers.ts'
 import { lastText, leftClock, nextText } from '../src/domain/text.ts'
 import type { AppState, RecordFile, SetNumbers } from '../src/domain/types.ts'
 import {
-  awaitsDistance, changeTimer, completeSet, finish, finishCardio, goTo, missingField, setDistance, setNumbers, settleCardio, start, startCardio, startRun, uncheckSet,
+  awaitsDistance, changeTimer, completeSet, finish, finishTimer, goTo, missingField, setDistance, setNumbers, settleTimer, start, startTimer, startRun, uncheckSet,
   type Active,
 } from '../src/domain/workout.ts'
 
@@ -88,31 +88,31 @@ test('경사와 속도를 정하기 전에는 시작할 수 없다', () => {
   let a = goTo(begin({ ...state, routines: [{ ...state.routines[0], items: state.routines[0].items.map(({ incline: _, speed: __, ...i }) => i) }] }), 2)
   const { id } = set(a, 2)
   assert.equal(missingField(a.exercises[2], set(a, 2)), 'incline')
-  assert.equal(startCardio(a, id, T), a)
+  assert.equal(startTimer(a, id, T), a)
   a = setNumbers(a, id, { ...set(a, 2), incline: 0 })
   assert.equal(missingField(a.exercises[2], set(a, 2)), 'speed')
   a = setNumbers(a, id, { ...set(a, 2), speed: 5 })
-  assert.deepEqual(startCardio(a, id, T).timer, { setId: id, startedAt: T, endsAt: T + 20 * MIN })
+  assert.deepEqual(startTimer(a, id, T).timer, { setId: id, startedAt: T, endsAt: T + 20 * MIN })
 })
 
 test('시간이 지나면 그때 끝난 것으로 적고, 쉬지 않고 다음으로 간다', () => {
   let a = goTo(begin(), 2)
-  a = startCardio(a, set(a, 2).id, T)
-  assert.equal(settleCardio(a, T + 19 * MIN), a)
-  const done = settleCardio(a, T + 500 * MIN)
+  a = startTimer(a, set(a, 2).id, T)
+  assert.equal(settleTimer(a, T + 19 * MIN), a)
+  const done = settleTimer(a, T + 500 * MIN)
   assert.deepEqual([set(done, 2).done, set(done, 2).doneAt, set(done, 2).reps, done.timer, done.rest, done.current], [true, T + 20 * MIN, 1200, undefined, undefined, 0])
 })
 
 test('일찍 마치면 한 시간만큼, 1분이 안 됐으면 1분으로 적는다', () => {
   let a = goTo(begin(), 2)
-  a = startCardio(a, set(a, 2).id, T)
-  assert.equal(set(finishCardio(a, T + 12 * MIN), 2).reps, 720)
-  assert.equal(set(finishCardio(a, T + 5000), 2).reps, 60)
+  a = startTimer(a, set(a, 2).id, T)
+  assert.equal(set(finishTimer(a, T + 12 * MIN), 2).reps, 720)
+  assert.equal(set(finishTimer(a, T + 5000), 2).reps, 60)
 })
 
 test('1분씩 바꾸면 끝나는 시각과 적힌 시간이 함께 바뀐다', () => {
   let a = begin()
-  a = startCardio(a, set(a, 0).id, T)
+  a = startTimer(a, set(a, 0).id, T)
   const more = changeTimer(a, 60, T + MIN)
   assert.deepEqual([more.timer!.endsAt, set(more, 0).reps, more.timer!.startedAt], [T + 6 * MIN, 360, T])
   assert.equal(changeTimer(a, -60, T + 4.5 * MIN).timer!.endsAt, T + 4.5 * MIN)
@@ -122,19 +122,19 @@ test('1분씩 바꾸면 끝나는 시각과 적힌 시간이 함께 바뀐다', 
 
 test('하는 중에는 다른 유산소를 시작할 수 없고, 다른 운동은 할 수 있다', () => {
   let a = begin()
-  a = startCardio(a, set(a, 0).id, T)
+  a = startTimer(a, set(a, 0).id, T)
   const away = goTo(a, 2)
-  assert.equal(startCardio(away, set(a, 2).id, T), away)
+  assert.equal(startTimer(away, set(a, 2).id, T), away)
   const pushed = completeSet(goTo(a, 1), a.exercises[1].sets[0].id, T + MIN)
   assert.deepEqual([pushed.exercises[1].sets[0].done, pushed.timer, pushed.current], [true, a.timer, 1])
   // 다른 운동을 보고 있을 때 끝나면 화면은 옮기지 않는다.
-  const ended = settleCardio(pushed, T + 6 * MIN)
+  const ended = settleTimer(pushed, T + 6 * MIN)
   assert.deepEqual([set(ended, 0).done, ended.current, ended.rest], [true, 1, pushed.rest])
 })
 
 test('사이클은 끝난 뒤 거리를 묻고, 답하면 다음 운동으로 간다', () => {
   let a = begin()
-  a = finishCardio(startCardio(a, set(a, 0).id, T), T + 5 * MIN)
+  a = finishTimer(startTimer(a, set(a, 0).id, T), T + 5 * MIN)
   assert.deepEqual([a.current, awaitsDistance(a.exercises[0])], [0, true])
   const told = setDistance(a, set(a, 0).id, 2.1)
   assert.deepEqual([told.current, set(told, 0).distance, awaitsDistance(told.exercises[0])], [1, 2.1, false])
@@ -151,13 +151,13 @@ test('유산소는 세트 완료로 마치지 않고, 앞의 쉬는 시간은 �
   assert.equal(completeSet(a, set(a, 0).id, T), a)
   a = completeSet(goTo(a, 1), a.exercises[1].sets[0].id, T)
   assert.ok(a.rest)
-  assert.equal(startCardio(goTo(a, 2), set(a, 2).id, T).rest, undefined)
+  assert.equal(startTimer(goTo(a, 2), set(a, 2).id, T).rest, undefined)
   assert.equal(nextText({ ...goTo(a, 2), rest: undefined }), '다음 10%, 5.0km/h, 20분')
 })
 
 test('하는 중에 끝내면 한 시간과 경사, 속도를 기록에 남긴다', () => {
   let a = goTo(begin(), 2)
-  a = startCardio(a, set(a, 2).id, T)
+  a = startTimer(a, set(a, 2).id, T)
   const record = finish(a, new Date(T + 12 * MIN))!
   assert.deepEqual(record.exercises, [{ exerciseId: incline.id, name: '인클라인 걷기', load: 'cardio', sets: [{ id: set(a, 2).id, weight: null, reps: 720, incline: 10, speed: 5 }] }])
 })
@@ -166,7 +166,7 @@ test('러닝 날은 실내 달리기 하나이고, 루틴 없이 러닝으로 �
   const first = startRun(state, [], now, id, '러닝')!
   assert.deepEqual([first.kind, first.exercises.length, set(first, 0).reps, set(first, 0).speed], ['run', 1, 1800, null])
   let a = startRun(state, [recordWith(run.id, { weight: null, reps: 1920, speed: 9.4 })], now, id, '러닝')!
-  a = finishCardio(startCardio(a, set(a, 0).id, T), T + 32 * MIN)
+  a = finishTimer(startTimer(a, set(a, 0).id, T), T + 32 * MIN)
   const record = finish(a, new Date(T + 33 * MIN))!
   assert.deepEqual([record.kind, record.routineId, record.exercises[0].sets[0].speed], ['run', undefined, 9.4])
 })

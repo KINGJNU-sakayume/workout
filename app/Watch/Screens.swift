@@ -10,7 +10,7 @@ struct RootScreen: View {
         case .lifting, .editing: LiftingScreen(model: model)
         case .resting: RestScreen(model: model)
         case .restOver: RestOverScreen(model: model)
-        case .going: GoingScreen(model: model)
+        case .ready, .going: GoingScreen(model: model)
         case .cardioOver: CardioOverScreen(model: model)
         case .finished:
             let sets = model.workout?.doneSets ?? 0
@@ -92,7 +92,7 @@ struct LiftingScreen: View {
                 let load = now.exercise.load
                 let weight = model.draft == nil ? now.set.weight : model.draft?.weight
                 let cardio = load == .cardio
-                WatchHeader(name: now.exercise.name, subtitle: cardio ? now.cardioText : "\(now.index + 1)/\(now.exercise.sets.count)세트", u: u)
+                WatchHeader(name: now.exercise.name, subtitle: cardio ? now.cardioText : "\(now.index + 1)/\(now.exercise.sets.count)세트", restEnd: model.resting?.end, u: u)
                 Spacer(minLength: 0)
                 HStack(spacing: 8 * u) {
                     if !load.weightless { tile(.weight, weight.map(weightText) ?? "–", "kg", u) }
@@ -109,8 +109,8 @@ struct LiftingScreen: View {
                     Text("폰에서 정하세요")
                         .font(.system(size: 17 * u, weight: .medium))
                         .frame(height: 64 * u)
-                } else if cardio {
-                    main("시작", u, model.startCardio)
+                } else if load.isTimed {
+                    main("시작", u, model.startTimer)
                 } else if now.needsWeight {
                     main("무게 정하기", u) { model.edit(.weight) }
                 } else {
@@ -123,6 +123,8 @@ struct LiftingScreen: View {
         .digitalCrownRotation($crown, from: -10_000, through: 10_000, by: 1, sensitivity: .low, isContinuous: false)
         .onChange(of: crown.rounded()) { old, new in model.step(Int(new - old)) }
         .onChange(of: model.draft != nil) { _, editing in turning = editing }
+        // 쉬는 화면에서 바로 고치러 오면 바뀌는 순간이 없다.
+        .onAppear { turning = model.draft != nil }
     }
 
     private func main(_ title: String, _ u: CGFloat, _ action: @escaping () -> Void) -> some View {
@@ -179,11 +181,18 @@ struct RestScreen: View {
                                 .frame(width: 180 * u, height: 6 * u)
                         }
                     }
-                    Text(workout.nextText)
-                        .font(.system(size: 16 * u, weight: .medium))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(height: 24 * u)
+                    // 누르면 다음 세트를 고친다. 글보다 넓게 눌린다.
+                    Button { model.edit(.reps) } label: {
+                        Text(workout.nextText)
+                            .font(.system(size: 16 * u, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 24 * u)
+                            .contentShape(.rect.inset(by: -8 * u))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("숫자 고치기")
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 8 * u) {
@@ -198,42 +207,55 @@ struct RestScreen: View {
 
 }
 
-private func clock(_ seconds: Int) -> String {
-    String(format: "%d:%02d", seconds / 60, seconds % 60)
-}
-
-/// 유산소를 하는 중.
+/// 유산소나 버티는 운동을 하는 중. 버티는 운동은 자세를 잡도록 먼저 5초를 센다.
 struct GoingScreen: View {
     let model: WatchModel
 
     var body: some View {
         WatchCanvas { u in
             if let timer = model.workout?.timer, let at = model.workout?.going {
-                WatchHeader(name: at.exercise.name, subtitle: at.cardioText, u: u)
+                let hold = at.exercise.load == .time
+                WatchHeader(name: at.exercise.name, subtitle: hold ? "\(at.index + 1)/\(at.exercise.sets.count)세트" : at.cardioText, u: u)
                 Spacer(minLength: 0)
-                TimelineView(.periodic(from: timer.end.addingTimeInterval(-7200 + 0.02), by: 1)) { context in
-                    VStack(spacing: 10 * u) {
-                        Text(clock(remainingSeconds(until: timer.end, now: context.date)))
-                            .font(number(92 * u))
+                if model.screen == .ready {
+                    TimelineView(.periodic(from: timer.start.addingTimeInterval(-60 + 0.02), by: 1)) { context in
+                        Text("\(max(1, remainingSeconds(until: timer.start, now: context.date)))")
+                            .font(number(96 * u))
                             .monospacedDigit()
-                            .lineLimit(1)
-                            .fixedSize()
                             .frame(height: 84 * u)
-                        Capsule().fill(Color.watchButton)
-                            .overlay(alignment: .leading) {
-                                let left = timer.end.timeIntervalSince(context.date) / max(timer.length, 1)
-                                Rectangle().fill(Color.watchBlue).frame(width: 180 * u * min(1, max(0, left)))
-                            }
-                            .clipShape(.capsule)
-                            .frame(width: 180 * u, height: 6 * u)
                     }
-                }
-                Spacer(minLength: 0)
-                HStack(spacing: 8 * u) {
-                    BigButton(title: "+1분", height: 52 * u, fontSize: 17 * u, weight: .semibold,
-                              background: .watchButton, foreground: .white, action: model.extendCardio)
-                    BigButton(title: "마치기", height: 52 * u, fontSize: 17 * u,
-                              background: .watchBlue, foreground: .white, action: model.finishCardio)
+                    Text("곧 \(at.set.reps)초 시작")
+                        .font(.system(size: 16 * u, weight: .medium))
+                        .frame(height: 24 * u)
+                        .padding(.top, 6 * u)
+                    Spacer(minLength: 0)
+                    BigButton(title: "취소", height: 52 * u, fontSize: 17 * u, weight: .semibold,
+                              background: .watchButton, foreground: .white, action: model.cancelTimer)
+                } else {
+                    TimelineView(.periodic(from: timer.end.addingTimeInterval(-7200 + 0.02), by: 1)) { context in
+                        VStack(spacing: 10 * u) {
+                            Text(clock(remainingSeconds(until: timer.end, now: context.date)))
+                                .font(number((hold ? 96 : 92) * u))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .fixedSize()
+                                .frame(height: 84 * u)
+                            Capsule().fill(Color.watchButton)
+                                .overlay(alignment: .leading) {
+                                    let left = timer.end.timeIntervalSince(context.date) / max(timer.length, 1)
+                                    Rectangle().fill(Color.watchBlue).frame(width: 180 * u * min(1, max(0, left)))
+                                }
+                                .clipShape(.capsule)
+                                .frame(width: 180 * u, height: 6 * u)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    HStack(spacing: 8 * u) {
+                        BigButton(title: hold ? "+10초" : "+1분", height: 52 * u, fontSize: 17 * u, weight: .semibold,
+                                  background: .watchButton, foreground: .white, action: model.extendTimer)
+                        BigButton(title: "마치기", height: 52 * u, fontSize: 17 * u,
+                                  background: .watchBlue, foreground: .white, action: model.finishTimer)
+                    }
                 }
             }
         }

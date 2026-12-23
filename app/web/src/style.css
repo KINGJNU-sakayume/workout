@@ -6,8 +6,10 @@
 @font-face { font-family: Plex; font-weight: 700; src: url(../Fonts/IBMPlexSansKR-Bold.ttf) }
 
 :root {
-  --ink: #14202B; --ground: #F6F8FA; --muted: #4A5866; --done: #E1E7ED; --line: #CBD4DC; --hairline: #D5DDE4;
-  --blue: #1D4ED8; --blue-deep: #163BA3; --blue-soft: #DDE7FF; --yellow: #FFC61A; --yellow-deep: #E3A900;
+  --ink: #142130; --ground: #FBF9FA; --muted: #4A5866; --done: #E4E6EA; --line: #C6CCD3; --hairline: #D5DDE4;
+  --blue: #103557; --blue-deep: #0A2440; --blue-soft: #DCE5EE; --yellow: #E9C46A; --yellow-deep: #D2A945;
+  /* 누르는 글자와 가는 막대. 남색은 가늘면 글자색과 구분되지 않는다. */
+  --link: #2A6496;
   --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
@@ -34,14 +36,14 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .second.dark { background: #33414E }
 .second.blue { background: var(--blue) }
 .second.soft { background: var(--blue-soft); color: var(--blue-deep) }
-.text { height: 44px; color: var(--blue); font-weight: 600 }
+.text { height: 44px; color: var(--link); font-weight: 600 }
 
 /* 탭 */
 .tabs { flex-shrink: 0; height: max(84px, calc(58px + var(--safe-bottom))); padding: 9px 12px 0; border-top: 1px solid var(--hairline); background: #FFFFFF;
   display: grid; grid-template-columns: repeat(4, 1fr) }
 .tabs button { height: 48px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--muted); font-size: 12px; line-height: 16px; font-weight: 500 }
 .tabs svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-.tabs [aria-current] { color: var(--blue); font-weight: 700 }
+.tabs [aria-current] { color: var(--link); font-weight: 700 }
 .tabs [aria-current] svg { stroke-width: 2.2 }
 
 /* 오늘 */
@@ -77,10 +79,10 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .chart { flex: 1 1 0; min-height: 0; margin-top: 12px; display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 2px solid var(--ink) }
 .chart > div { min-height: 0; display: flex; flex-direction: column; align-items: center }
 .chart .num { flex-shrink: 0; order: 1; font-size: 18px; line-height: 26px; font-weight: 600 }
-.chart i { order: 2; flex-basis: 0; min-height: 0; width: 30px; border-radius: 6px 6px 0 0; background: #C3CDD6 }
+.chart i { order: 2; flex-basis: 0; min-height: 0; width: 30px; border-radius: 6px 6px 0 0; background: var(--line) }
 .chart .air { order: 0; background: none }
-.chart > :last-child .num { color: var(--blue) }
-.chart > :last-child i:not(.air) { background: var(--blue) }
+.chart > :last-child .num { color: var(--link) }
+.chart > :last-child i:not(.air) { background: var(--link) }
 .dates { flex-shrink: 0; display: grid; grid-template-columns: repeat(7, 1fr); margin: 6px 0 14px }
 .dates span { text-align: center; font-size: 14px; line-height: 22px; color: var(--muted) }
 .no-run { flex: 1 1 0; display: flex; align-items: center; justify-content: center; font-size: 17px; color: var(--muted) }
@@ -92,10 +94,10 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .top button { display: inline-flex; align-items: center; gap: 6px; height: 44px; margin: -11px 0 }
 .top .num { font-size: 20px }
 .bars { flex-shrink: 0; display: flex; gap: 4px; margin-top: 10px }
-.bars div { flex: 1; height: 4px; border-radius: 2px; background: #C3CDD6 }
+.bars div { flex: 1; height: 4px; border-radius: 2px; background: var(--line) }
 .bars .finished { background: var(--ink) }
-.bars .partial { background: linear-gradient(90deg, var(--ink) 50%, #C3CDD6 50%) }
-.bars .now { background: var(--blue) }
+.bars .partial { background: linear-gradient(90deg, var(--ink) 50%, var(--line) 50%) }
+.bars .now { background: var(--link) }
 .top ~ h1 { flex-shrink: 0; margin-top: 20px }
 .about { flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin-top: 2px; font-size: 15px; color: var(--muted) }
 .about .text { padding-left: 16px; font-size: 15px; white-space: nowrap }
@@ -196,6 +198,12 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .controls { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px }
 .controls button { height: 56px; border-radius: 16px; background: rgba(255, 255, 255, 0.55); font-size: 17px; font-weight: 600 }
 .controls .skip { background: var(--ink); color: #FFFFFF }
+.controls.single { grid-template-columns: 1fr }
+/* 쉬는 중에 고치기 */
+.rest .steps button { background: rgba(255, 255, 255, 0.55) }
+.rest .primary { background: var(--ink) }
+.rest .head .num { font-size: 24px; font-weight: 700 }
+.rest .head span + span { font-weight: 600 }
 .ink { background: var(--ink); color: #FFFFFF; padding: 28px 24px max(28px, var(--safe-bottom)) }
 .ink h2 { margin: 0; font-size: 26px; line-height: 36px; font-weight: 700 }
 .ink p { margin: 0; font-size: 16px; line-height: 25px }
@@ -220,7 +228,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 /* 요약 */
 .summary .body { padding-bottom: max(24px, var(--safe-bottom)) }
 .summary .scroll { flex: 1 1 0; margin: 14px 0 28px }
-.summary img { display: block; width: 324px; height: 405px; margin: 0 auto; border-radius: 18px; background: var(--blue) }
+.summary img { display: block; width: auto; height: 460px; aspect-ratio: 393 / 852; margin: 0 auto; border-radius: 18px; background: var(--blue) }
 .summary .buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px }
 .summary .buttons .second { display: flex; align-items: center; justify-content: center; gap: 6px }
 .summary .notice { margin-top: 10px }
@@ -259,7 +267,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .day .did, .day.selected span { color: var(--ink); font-weight: 700 }
 .day.selected b { background: var(--ink); color: #FFFFFF }
 .day.is-today b { background: var(--blue); color: #FFFFFF }
-.day.is-today span { color: var(--blue); font-weight: 700 }
+.day.is-today span { color: var(--link); font-weight: 700 }
 .day-choices { height: 65px; margin: -12px -12px 0; padding: 0 20px; border-top: 1px solid var(--hairline); background: #FFFFFF; display: flex; justify-content: space-between; align-items: center;
   overflow-x: auto; scrollbar-width: none }
 .day-choices button { flex-shrink: 0; min-width: 64px; height: 48px; padding: 0 6px; color: var(--muted); font-size: 19px; font-weight: 500; white-space: nowrap }
@@ -287,7 +295,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .settings > * { min-height: 64px }
 .settings .line-row:has(small), .settings .switch:has(small) { min-height: 76px }
 .split { height: 30px }
-.add { width: 100%; height: 60px; border-top: 1px solid var(--hairline); color: var(--blue); font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; align-items: center }
+.add { width: 100%; height: 60px; border-top: 1px solid var(--hairline); color: var(--link); font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; align-items: center }
 .pick { display: block; width: 100%; height: 52px; color: var(--muted); font-size: 18px; font-weight: 500; text-align: left }
 .pick.inset { height: 48px; padding-left: 56px }
 .pick.right { padding-right: 22px; font-size: 17px; text-align: right }
@@ -304,7 +312,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 
 .sort-row { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; min-height: 65px; border-top: 1px solid var(--hairline) }
 .dragging .sort-row { transition: transform 0.15s }
-.dragging .held { z-index: 1; transition: none; margin: 0 -12px; padding: 0 12px; border-top-color: transparent; border-radius: 14px; background: #FFFFFF; box-shadow: 0 8px 22px rgba(20, 32, 43, 0.2) }
+.dragging .held { z-index: 1; transition: none; margin: 0 -12px; padding: 0 12px; border-top-color: transparent; border-radius: 14px; background: #FFFFFF; box-shadow: 0 8px 22px rgba(20, 33, 48, 0.2) }
 .minus { width: 40px; height: 56px; display: flex; align-items: center }
 .minus:disabled { visibility: hidden }
 .handle { width: 40px; height: 56px; display: flex; align-items: center; justify-content: flex-end; touch-action: none }
@@ -313,7 +321,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .routine-actions { flex-shrink: 0; display: flex; justify-content: space-between; margin: 8px 0 max(28px, var(--safe-bottom)) }
 .routine-actions button { height: 48px; color: var(--muted); font-size: 16px; font-weight: 600 }
 .panel.confirm { height: 320px }
-.sheet { position: relative; flex-shrink: 0; padding: 24px 24px max(30px, var(--safe-bottom)); border-radius: 28px 28px 0 0; background: #FFFFFF; box-shadow: 0 -8px 28px rgba(20, 32, 43, 0.16) }
+.sheet { position: relative; flex-shrink: 0; padding: 24px 24px max(30px, var(--safe-bottom)); border-radius: 28px 28px 0 0; background: #FFFFFF; box-shadow: 0 -8px 28px rgba(20, 33, 48, 0.16) }
 .sheet h2 { margin: 0 0 8px; font-size: 20px; line-height: 28px; font-weight: 700 }
 .sheet > div { display: flex; justify-content: space-between; align-items: center; height: 61px; border-top: 1px solid var(--hairline) }
 .sheet b { font-size: 17px; font-weight: 600 }
@@ -327,7 +335,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .space { flex-shrink: 0; height: 18px }
 .space.near { height: 10px }
 .field { flex-shrink: 0; display: flex; align-items: center; height: 60px; border-bottom: 2px solid var(--ink) }
-.field input { flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; background: transparent; color: inherit; caret-color: var(--blue);
+.field input { flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; background: transparent; color: inherit; caret-color: var(--link);
   font: 600 26px Plex, sans-serif; -webkit-user-select: text; user-select: text }
 .field.link input { font-size: 22px }
 .field input::placeholder { color: #6B7986; font-weight: 500 }
@@ -353,10 +361,10 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .shelf:has(+ .wide) .scroll { padding-bottom: 0 }
 .shelf .scroll button { flex-shrink: 0; height: 52px; display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 500; text-align: left }
 .shelf .scroll [aria-pressed=true] { font-weight: 700 }
-.shelf .scroll svg { color: var(--blue) }
+.shelf .scroll svg { color: var(--link) }
 .shelf .scroll .had { color: var(--muted); font-weight: 400 }
 .shelf small { font-size: 14px }
-.shelf .scroll .new { color: var(--blue); font-weight: 600 }
+.shelf .scroll .new { color: var(--link); font-weight: 600 }
 
 /* 스위치 */
 .switch i { width: 56px; height: 34px; padding: 3px; border-radius: 17px; background: var(--line); display: flex }

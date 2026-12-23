@@ -2,12 +2,12 @@
 // 같은 규칙이 packages/WorkoutCore/Sources/WorkoutCore/WatchWorkout.swift에 있다. 둘이 같은지는 watch-cases.json으로 본다.
 import { todayView } from './today.ts'
 import type { AppState, Load, RecordFile, SetNumbers } from './types.ts'
-import { completeSet, doneCardio, isFinished, markDone, nextSet, setNumbers, setTimer, skipRest, type Active } from './workout.ts'
+import { doneCardio, doneSet, isFinished, setNumbers, setTimer, skipRest, type Active } from './workout.ts'
 
 /** 워치에서 한 것 하나. `id`가 같으면 같은 것이다. 시각은 1970년 기준 밀리초다. */
 export type WatchEvent = {
   id: string
-  /** timer는 유산소를 시작하거나 끝나는 시각을 바꾼 것이다. */
+  /** timer는 유산소나 버티는 운동을 재기 시작하거나 끝나는 시각을 바꾼 것이다. */
   type: 'complete' | 'numbers' | 'rest' | 'timer' | 'end'
   at: number
   setId?: string
@@ -42,10 +42,7 @@ function change(a: Active, e: WatchEvent): Active {
   }
   const weight = e.weight ?? null
   // 고친 것은 `numbers`로 먼저 온다. 마칠 때 숫자가 다르면 폰에서 그 사이 고친 것이므로 아래 세트는 건드리지 않는다.
-  const next = weight === set.weight && e.reps === set.reps ? a : setNumbers(a, setId, { weight, reps: e.reps }, e.type === 'complete')
-  if (e.type === 'numbers') return next
-  const here = index === a.current || isFinished(a.exercises[a.current])
-  return here && exercise.sets[nextSet(exercise)].id === setId ? completeSet({ ...next, current: index }, setId, e.at) : markDone(next, setId, e.at)
+  return e.type === 'numbers' ? setNumbers(a, setId, { weight, reps: e.reps }) : doneSet(a, setId, { weight, reps: e.reps }, e.at)
 }
 
 /** 이미 넣은 것은 다시 넣지 않는다. 폰에서 취소한 체크가 늦게 다시 와도 살아나지 않는다. */

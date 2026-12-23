@@ -53,8 +53,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
             try documents().setAside(name)
         case "askForAlarm":
             alarm.askPermission()
-        case "restAlarm":
-            alarm.set(endsAt: (body["endsAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }, body: body["body"] as? String ?? "")
+        case "alarm":
+            guard let kind = (body["kind"] as? String).flatMap(RestAlarm.Kind.init) else { throw BadMessage() }
+            alarm.set(kind, endsAt: (body["endsAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }, body: body["body"] as? String ?? "")
         case "renewal":
             return RenewalAlarm.set(on: body["on"] as? Bool ?? true).map { $0.timeIntervalSince1970 * 1000 }
         case "share":

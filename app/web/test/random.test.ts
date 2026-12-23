@@ -10,9 +10,9 @@ import { describe, todayExercises } from '../src/domain/numbers.ts'
 import { runStats } from '../src/domain/run.ts'
 import { choices, planName, restView, same, todayView } from '../src/domain/today.ts'
 import { nextText } from '../src/domain/text.ts'
-import { isCompleted, type AppState } from '../src/domain/types.ts'
+import { isCompleted, isTimed, type AppState } from '../src/domain/types.ts'
 import {
-  changeRest, changeTimer, completeSet, finishCardio, goTo, missingField, needsWeight, nextSet, setDistance, setNumbers, skipRest, startCardio, uncheckSet, undoAdjustment,
+  cancelTimer, changeRest, changeTimer, completeSet, finishTimer, goTo, missingField, needsWeight, nextSet, setDistance, setNumbers, skipRest, startTimer, uncheckSet, undoAdjustment,
 } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
 import { Store } from '../src/store.ts'
@@ -41,7 +41,7 @@ class Disk implements Native {
   async remove(name: string) { await this.use(); delete this.files[name] }
   async setAside(name: string) { throw new Error(`앱이 쓴 파일을 앱이 읽지 못한다: ${name}`) }
   async askForAlarm() {}
-  async setRestAlarm() {}
+  async setAlarm() {}
   async renewal() { return null }
   async share() {}
   async savePhoto() { return 'saved' as const }
@@ -100,9 +100,9 @@ async function play(n: number): Promise<void> {
     check: () => {
       const a = store.active; if (!a) return
       const e = a.exercises[a.current], s = e.sets[nextSet(e)]
-      if (s && e.exercise.load === 'cardio') {
+      if (s && isTimed(e.exercise.load) && (e.exercise.load === 'cardio' || random() < 0.8)) {
         const ready = missingField(e, s) && random() < 0.8 ? setNumbers(a, s.id, { weight: null, reps: s.reps, incline: 5, speed: 6 }) : a
-        store.updateActive(a.timer?.setId === s.id ? pick([finishCardio(a, clock), changeTimer(a, pick([-60, 60]), clock)]) : startCardio(ready, s.id, clock))
+        store.updateActive(a.timer?.setId === s.id ? pick([finishTimer(a, clock), changeTimer(a, pick([-60, -10, 10, 60]), clock), cancelTimer(a, clock)]) : startTimer(ready, s.id, clock))
       } else if (s) store.updateActive(completeSet(needsWeight(e, s) && random() < 0.8 ? setNumbers(a, s.id, { weight: 20, reps: s.reps }) : a, s.id, clock))
     },
     uncheck: () => { const a = store.active; const s = a?.exercises.flatMap((e) => e.sets).filter((x) => x.done); if (a && s?.length) store.updateActive(uncheckSet(a, pick(s).id)) },

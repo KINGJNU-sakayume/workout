@@ -3,15 +3,15 @@ import { asksDistance, beforeDials, DIALS, dialText, dialValue, withDial } from 
 import type { PadKind } from '../domain/keypad.ts'
 import { lastSets } from '../domain/numbers.ts'
 import { clock, lastText, pastMemo, withObject } from '../domain/text.ts'
-import { unitOf, weightless, type RecordFile } from '../domain/types.ts'
+import { isTimed, unitOf, weightless, type RecordFile } from '../domain/types.ts'
 import {
-  awaitsDistance, changeRest, changeTimer, completeSet, finishCardio, goTo, isFinished, isResting, missingField, needsWeight, nextSet, onward, setDistance, setNumbers,
-  skipRest, startCardio, uncheckSet, undoAdjustment,
+  awaitsDistance, cancelTimer, changeRest, changeTimer, completeSet, finishTimer, goTo, isFinished, isResting, missingField, needsWeight, nextSet, onward, setDistance, setNumbers,
+  skipRest, startTimer, uncheckSet, undoAdjustment,
   type Active, type ActiveExercise, type ActiveSet,
 } from '../domain/workout.ts'
 import type { Store } from '../store.ts'
 import type { WatchLink } from '../watch.ts'
-import { CardioPanel, DistancePanel, GoingPanel, PadPanel, RestPanel, WorkPanel } from '../ui/Panels.tsx'
+import { CardioPanel, DistancePanel, GoingPanel, PadPanel, RestEditPanel, RestPanel, WorkPanel } from '../ui/Panels.tsx'
 import { Check, Down, Notice, useNow, useScreen } from '../ui/parts.tsx'
 import { Memo } from './Memo.tsx'
 import { Order } from './Order.tsx'
@@ -52,22 +52,24 @@ function Progress({ store, watch, now, onOrder, onMemo, onEnd }: {
   const [pastOpen, setPastOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [distance, setTold] = useState<number | null>()
+  const [restEdit, setRestEdit] = useState<string | null>(null)
   const [pad, setPad] = useState<{ setId: string; kind: PadKind } | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const time = useNow(now)
   const a = store.active!
   const e = a.exercises[a.current]
-  const at = nextSet(e)
   const resting = isResting(a, time)
   const cardio = e.exercise.load === 'cardio'
   const going = a.timer && e.sets.some((s) => s.id === a.timer!.setId) ? a.timer : undefined
+  const at = going ? e.sets.findIndex((s) => s.id === going.setId) : nextSet(e)
   const update = (next: Active) => store.updateActive(next)
   /** 무게가 비어 있으면 마치지 않고 키패드를 연다. */
   const complete = (set: ActiveSet) => {
-    if (cardio) {
+    if (isTimed(e.exercise.load)) {
       const missing = missingField(e, set)
       if (missing) return setPad({ setId: set.id, kind: missing })
-      update(going ? finishCardio(a, now().getTime()) : startCardio(a, set.id, now().getTime()))
+      const at = now().getTime()
+      update(!going ? startTimer(a, set.id, at) : at < going.startedAt ? cancelTimer(a, at) : finishTimer(a, at))
       return setPastOpen(false)
     }
     if (needsWeight(e, set)) return setPad({ setId: set.id, kind: 'weight' })
@@ -89,7 +91,11 @@ function Progress({ store, watch, now, onOrder, onMemo, onEnd }: {
   const allDone = everyDone && !asking
   const told = { ...e.sets[0], distance: distance !== undefined ? distance : e.sets[0].distance ?? last?.[0].distance ?? null }
   const padSet = pad && e.sets.find((s) => s.id === pad.setId)
-  useScreen(padSet ? 'pad' : allDone ? 'done' : asking ? 'distance' : going ? (editing ? 'going-edit' : 'going') : resting ? 'rest' : 'work')
+  const restIndex = resting && !going ? e.sets.findIndex((s) => s.id === restEdit && !s.done) : -1
+  // 다 쉬었으면 지금 할 세트로 돌아간다.
+  useEffect(() => { if (!resting) setRestEdit(null) }, [resting])
+  const ready = going !== undefined && time < going.startedAt
+  useScreen(padSet ? 'pad' : allDone ? 'done' : asking ? 'distance' : going ? (editing ? 'going-edit' : ready ? 'ready' : 'going') : restIndex >= 0 ? 'rest-edit' : resting ? 'rest' : 'work')
   // 마친 운동을 다시 열면 마지막 세트의 숫자를 고치고, 세트 완료로 하던 운동에 돌아간다.
   const index = at < 0 ? e.sets.length - 1 : at
 
@@ -124,6 +130,7 @@ function Progress({ store, watch, now, onOrder, onMemo, onEnd }: {
             {e.sets.map((set, i) => (
               <SetRow key={set.id} set={set} e={e} going={going !== undefined} unsaved={store.unsaved.has(set.id)}
                 state={set.done ? 'done' : i !== at ? 'later' : resting && !going ? 'next' : 'now'}
+                onEdit={resting && !going ? () => setRestEdit(set.id) : undefined}
                 onPress={() => (set.done ? update(uncheckSet(a, set.id)) : complete(set))} />
             ))}
             {memo && <div class="memo-line line">메모: {memo.text}</div>}
@@ -145,7 +152,10 @@ function Progress({ store, watch, now, onOrder, onMemo, onEnd }: {
         <DistancePanel exercise={e.exercise} numbers={told} onNumbers={(n) => setTold(n.distance ?? null)} onOpen={(kind) => setPad({ setId: told.id, kind })}
           onSkip={() => update(setDistance(a, told.id, e.sets[0].distance ?? null))} onConfirm={() => update(setDistance(a, told.id, told.distance))} />
       ) : going && !editing ? (
-        <GoingPanel e={e} timer={going} now={time} onEdit={() => setEditing(true)} onChange={(s) => update(changeTimer(a, s, now().getTime()))} onFinish={() => complete(e.sets[0])} />
+        <GoingPanel e={e} timer={going} now={time} onEdit={() => setEditing(true)} onChange={(s) => update(changeTimer(a, s, now().getTime()))} onFinish={() => complete(e.sets[at])} onCancel={() => update(cancelTimer(a, now().getTime()))} />
+      ) : restIndex >= 0 ? (
+        <RestEditPanel a={a} now={time} e={e} index={restIndex} onNumbers={(n) => update(setNumbers(a, e.sets[restIndex].id, n))}
+          onOpen={(kind) => setPad({ setId: e.sets[restIndex].id, kind })} onClose={() => setRestEdit(null)} />
       ) : resting && !going ? (
         <RestPanel a={a} now={time} onChange={(s) => update(changeRest(a, s, now().getTime()))} onSkip={() => update(skipRest(a))} />
       ) : cardio ? (
@@ -153,7 +163,7 @@ function Progress({ store, watch, now, onOrder, onMemo, onEnd }: {
           onOpen={(kind) => setPad({ setId: e.sets[0].id, kind })} onStart={() => complete(e.sets[0])}
           onClose={() => { setEditing(false); if (!going) update(onward(a)) }} />
       ) : (
-        <WorkPanel e={e} index={index} onNumbers={(n) => update(setNumbers(a, e.sets[index].id, n))}
+        <WorkPanel e={e} index={index} reopened={at < 0} blocked={a.timer !== undefined} onNumbers={(n) => update(setNumbers(a, e.sets[index].id, n))}
           onOpen={(kind) => setPad({ setId: e.sets[index].id, kind })}
           onComplete={() => (at < 0 ? update(goTo(a, a.exercises.findIndex((x) => !isFinished(x)))) : complete(e.sets[at]))} />
       )}
@@ -164,14 +174,15 @@ function Progress({ store, watch, now, onOrder, onMemo, onEnd }: {
 const labels = { done: '완료', now: '지금', next: '다음', later: '예정' }
 const classes = { done: 'done', now: 'now', next: 'next-up', later: '' }
 
-function SetRow({ set, state, e, going, unsaved, onPress }: {
-  set: ActiveSet; state: keyof typeof labels; e: ActiveExercise; going: boolean; unsaved: boolean; onPress: () => void
+/** 쉬는 동안에는 아직 안 한 세트의 줄을 눌러 고친다(`onEdit`). */
+function SetRow({ set, state, e, going, unsaved, onPress, onEdit }: {
+  set: ActiveSet; state: keyof typeof labels; e: ActiveExercise; going: boolean; unsaved: boolean; onPress: () => void; onEdit?: () => void
 }) {
   const { load } = e.exercise
   const weighted = !weightless(load)
-  const label = unsaved ? '저장 안 됨' : going ? '하는 중' : labels[state]
+  const label = unsaved ? '저장 안 됨' : going && state === 'now' ? '하는 중' : labels[state]
   return (
-    <div class={`row ${unsaved ? 'unsaved' : classes[state]} ${weighted ? '' : 'two'}`} onClick={state === 'done' ? onPress : undefined}>
+    <div class={`row ${unsaved ? 'unsaved' : classes[state]} ${weighted ? '' : 'two'}`} onClick={state === 'done' ? onPress : onEdit}>
       <button class="check" aria-label={label} disabled={state === 'later'} onClick={(e) => { e.stopPropagation(); onPress() }}>
         <i>{state === 'done' && <Check />}</i>
       </button>

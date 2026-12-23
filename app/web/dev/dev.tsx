@@ -3,18 +3,18 @@
 import { withCardio } from '../src/domain/cardio.ts'
 import type { AppState, DoneExercise, Plan, RecordFile } from '../src/domain/types.ts'
 import {
-  addMemo, completeSet, finish, finishCardio, goTo, needsWeight, nextSet, setNumbers, skipRest, start, startCardio, type Active,
+  addMemo, completeSet, finish, finishTimer, goTo, needsWeight, nextSet, setNumbers, skipRest, start, startTimer, type Active,
 } from '../src/domain/workout.ts'
 import { mount } from '../src/main.tsx'
 import type { Native, WatchNative, WatchStatus } from '../src/native.ts'
 import seedFile from '../src/seed.json'
 
-const [scene, live] = location.hash.slice(1).split(',')
+const [scene, live] = decodeURIComponent(location.hash.slice(1)).split(',')
 const seed = withCardio(seedFile as AppState)
 const opened = Date.now()
 const at = (clock: string, date = '2026-12-23') => new Date(`${date}T${clock}+09:00`)
 let clock = at('19:12:42')
-const now = () => new Date(clock.getTime() + (live ? Date.now() - opened : 0))
+const now = () => new Date(clock.getTime() + (live === 'live' ? Date.now() - opened : 0))
 let count = 0
 const newId = () => `dev-${++count}`
 const [upper, lower] = seed.routines
@@ -104,7 +104,7 @@ switch (scene) {
     clock = at('19:12:42')
     active = begin(lower.id, distance ? 312 : scene === 'cardio-going' ? 3082 : 2890)
     const [cycle] = active.exercises[0].sets
-    active = finishCardio(startCardio(active, cycle.id, now().getTime() - 312_000), now().getTime() - 12_000)
+    active = finishTimer(startTimer(active, cycle.id, now().getTime() - 312_000), now().getTime() - 12_000)
     if (distance) break
     active = { ...active, exercises: active.exercises.map((e, i) => (i === 0 ? { ...e, sets: [{ ...e.sets[0], distance: 2 }] } : e)), current: 1 }
     active = squats(active)
@@ -112,7 +112,7 @@ switch (scene) {
     active = skipRest(active)
     const walk = active.exercises[6].sets[0]
     if (scene === 'cardio-incline' || scene === 'cardio-first') break
-    active = startCardio(active, walk.id, now().getTime() - 192_000)
+    active = startTimer(active, walk.id, now().getTime() - 192_000)
     if (scene === 'cardio-going-edit') presses = ['고치기']
     if (scene === 'cardio-order') options = { opened: 'order' }
     if (scene === 'cardio-share') {
@@ -145,6 +145,35 @@ switch (scene) {
     active = skipRest(active)
     break
   }
+  case 'rest-big': case 'rest-edit': {
+    clock = at('19:14:06')
+    active = complete(squats(begin(lower.id, 846)), 8, 45)
+    if (scene === 'rest-edit') { active = setNumbers(active, active.exercises[1].sets[1].id, { weight: 40, reps: 10 }); presses = ['줄 2'] }
+    break
+  }
+  case 'rest-edit-cardio': {
+    withWarmup()
+    active = skipRest(squats(goTo(begin(), 1)))
+    active = complete(goTo(active, 2), 12)
+    active = goTo(active, 6)
+    presses = ['줄 1']
+    break
+  }
+  case 'hold-start': case 'hold-ready': case 'hold-going': case 'hold-rest': {
+    state.exercises = [...state.exercises, { id: 'hold', name: '플랭크', part: '복근', load: 'time', step: 0 }]
+    state.routines = state.routines.map((r) => (r.id === upper.id ? { ...r, items: [...r.items, { exerciseId: 'hold', sets: 3, reps: 30, weight: null, rest: 60 }] } : r))
+    records.push(record('2026-12-19', { routineId: upper.id, routineName: upper.name, exercises: [{ exerciseId: 'hold', name: '플랭크', load: 'time', sets: [30, 30, 30].map((reps) => ({ id: newId(), weight: null, reps })) }] }))
+    clock = at('19:52:40')
+    active = begin(upper.id, 3160)
+    const last = active.exercises.length - 1
+    while (active.current < last) active = complete(active)
+    active = skipRest(active)
+    const { id } = active.exercises[last].sets[0]
+    if (scene === 'hold-ready') active = startTimer(active, id, now().getTime() - 2000)
+    if (scene === 'hold-going') active = startTimer(active, id, now().getTime() - 17_000)
+    if (scene === 'hold-rest') active = finishTimer(startTimer(active, id, now().getTime() - 38_000), now().getTime())
+    break
+  }
   case 'save-fail': active = first(); broken = 'write'; break
   case 'watch-lost': case 'watch-ended': active = complete(first()); break
   case 'all-done': active = all(); break
@@ -158,6 +187,20 @@ switch (scene) {
   case 'past-memo-open': active = skipRest(squats(begin())); break
   case 'summary': options = { summary: finish(withMemos(all()), now())! }; break
   case 'denied': photo = 'denied'; options = { summary: finish(withMemos(all()), now())! }; break
+  case 'share-full': case 'share-full-many': {
+    const walk = (exerciseId: string, name: string, minutes: number, more: object): DoneExercise => ({ exerciseId, name, load: 'cardio', sets: [{ id: newId(), weight: null, reps: minutes * 60, ...more }] })
+    const lift = (name: string, weight: number | null, reps: number[], load: DoneExercise['load'] = 'weight'): DoneExercise => ({ exerciseId: name, name, load, sets: reps.map((r) => ({ id: newId(), weight, reps: r })) })
+    const [cycle, incline, plank] = [walk('cycle', '사이클', 5, { distance: 2 }), walk('incline-walk', '인클라인 걷기', 20, { incline: 10, speed: 5 }), lift('플랭크', null, [30, 30, 30], 'time')]
+    const press = lift('레그 프레스', 40, [8, 10, 10])
+    press.sets[0].weight = 45
+    options = { summary: record('2026-12-23', scene === 'share-full' ? { routineName: '하체', exercises: [
+      cycle, lift('고블릿 스쿼트', 16, [12, 12, 12]), press, lift('라잉 레그컬', 30, [12, 12, 11]), lift('힙 어브덕션', 45, [15, 15]), plank, incline,
+    ] } : { routineName: '상체', exercises: [
+      cycle, lift('체스트 프레스', 30, [12, 12, 10]), lift('인클라인 벤치프레스', 25, [10, 10, 9]), lift('랫풀다운', 35, [12, 12, 12]), lift('어시스트 풀업', 20, [8, 8, 7], 'assist'),
+      lift('시티드 로우', 30, [12, 12, 12]), lift('숄더 프레스', 15, [12, 10, 10]), lift('사이드 레터럴 레이즈', 5, [15, 15, 13]), lift('케이블 푸쉬다운', 15, [12, 12, 12]), plank, incline,
+    ] }) }
+    break
+  }
   case 'share-many': options = { summary: record('2026-12-23', {
     routineName: '가슴과 어깨, 팔', memos: [],
     exercises: [
@@ -233,7 +276,7 @@ const native: Native & WatchNative = {
   async setAside() {},
   async askForAlarm() {},
   async renewal() { return new Date('2026-12-30T19:08:00+09:00').getTime() },
-  async setRestAlarm(endsAt, body) { console.log('알림', endsAt, body) },
+  async setAlarm(kind, endsAt, body) { console.log('알림', kind, endsAt, body) },
   async share() {},
   async savePhoto() { return photo },
   async openSettings() {},
@@ -245,9 +288,15 @@ const native: Native & WatchNative = {
   },
 }
 
+if (live === '이미지') presses = ['', '이미지']
+
 void mount(native, now, seed, options).then((store) => {
   Object.assign(window, { store })
   presses.forEach((text, i) => setTimeout(() => {
+    // 결과 이미지만 실제 크기로 본다.
+    if (!text) return
+    if (text === '이미지') return document.body.replaceChildren(Object.assign(document.querySelector('img')!.cloneNode() as HTMLElement, { style: 'width:393px;height:852px' }))
+    if (text.startsWith('줄 ')) return document.querySelectorAll<HTMLElement>('.rows .row')[Number(text.slice(2)) - 1].click()
     const button = [...document.querySelectorAll('button')].find((b) => b.textContent === text || b.ariaLabel === text)
     if (button) button.click()
     else console.error('누를 버튼이 없음', text)

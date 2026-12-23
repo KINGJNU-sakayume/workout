@@ -21,23 +21,50 @@ function Value({ kind, load, value, onOpen, onStep }: { kind: PadKind; load: Loa
   )
 }
 
-export function WorkPanel({ e, index, onNumbers, onOpen, onComplete }: {
-  e: ActiveExercise; index: number; onNumbers: (n: SetNumbers) => void; onOpen: (kind: PadKind) => void; onComplete: () => void
-}) {
+type Editing = { e: ActiveExercise; index: number; onNumbers: (n: SetNumbers) => void; onOpen: (kind: PadKind) => void }
+
+function Values({ e, index, onNumbers, onOpen }: Editing) {
   const { weight, reps } = e.sets[index]
   const weighted = !weightless(e.exercise.load)
   return (
-    <div class="panel work">
-      <div class="head"><span>{index + 1}세트</span><span>끝나면 {e.rest}초 쉬기</span></div>
-      <div class={weighted ? 'values' : 'values one'}>
-        {weighted && <Value kind="weight" load={e.exercise.load} value={weight} onOpen={() => onOpen('weight')} onStep={(by) => onNumbers({ weight: stepWeight(weight, by, e.exercise.step), reps })} />}
-        <Value kind="reps" load={e.exercise.load} value={reps} onOpen={() => onOpen('reps')} onStep={(by) => onNumbers({ weight, reps: reps + by * repStep(e.exercise.load) })} />
-      </div>
-      {needsWeight(e, e.sets[index]) ? <button class="primary" onClick={() => onOpen('weight')}>무게 정하기</button>
-        : <button class="primary" onClick={onComplete}>세트 완료</button>}
+    <div class={weighted ? 'values' : 'values one'}>
+      {weighted && <Value kind="weight" load={e.exercise.load} value={weight} onOpen={() => onOpen('weight')} onStep={(by) => onNumbers({ weight: stepWeight(weight, by, e.exercise.step), reps })} />}
+      <Value kind="reps" load={e.exercise.load} value={reps} onOpen={() => onOpen('reps')} onStep={(by) => onNumbers({ weight, reps: reps + by * repStep(e.exercise.load) })} />
     </div>
   )
 }
+
+/** 버티는 운동이면 `세트 완료` 대신 `시작`이다. 마친 운동을 다시 연 것(`reopened`)은 재지 않고 돌아간다. */
+export function WorkPanel({ reopened, blocked, onComplete, ...editing }: Editing & { reopened: boolean; blocked: boolean; onComplete: () => void }) {
+  const { e, index, onOpen } = editing
+  const hold = e.exercise.load === 'time' && !reopened
+  return (
+    <div class="panel work">
+      <div class="head"><span>{index + 1}세트</span><span>끝나면 {e.rest}초 쉬기</span></div>
+      <Values {...editing} />
+      {needsWeight(e, e.sets[index]) ? <button class="primary" onClick={() => onOpen('weight')}>무게 정하기</button>
+        : <button class="primary" disabled={hold && blocked} onClick={onComplete}>{hold ? '시작' : '세트 완료'}</button>}
+    </div>
+  )
+}
+
+/** 쉬는 동안 세트 줄을 눌러 그 세트의 숫자를 고친다. 쉬는 시간은 그대로 흐른다. */
+export function RestEditPanel({ a, now, onClose, ...editing }: Editing & { a: Active; now: number; onClose: () => void }) {
+  const { e, index, onNumbers, onOpen } = editing
+  return (
+    <div class="panel rest">
+      <RestFill a={a} now={now} />
+      <div class="head"><span>{index + 1}세트</span><span>쉬는 시간 <span class="num time">{clock(Math.ceil((a.rest!.endsAt - now) / 1000))}</span></span></div>
+      {e.exercise.load === 'cardio' ? <Dials exercise={e.exercise} numbers={e.sets[index]} dials={beforeDials(e.exercise)} onNumbers={onNumbers} onOpen={onOpen} />
+        : <Values {...editing} />}
+      <button class="primary" onClick={onClose}>확인</button>
+    </div>
+  )
+}
+
+const RestFill = ({ a, now }: { a: Active; now: number }) => (
+  <div class="fill" style={{ width: `${Math.min(100, ((a.rest!.endsAt - now) / 1000 / a.rest!.total) * 100)}%` }} />
+)
 
 /** 아이폰 숫자 키패드 바로 위의 패널. 바깥을 누르면 바꾸지 않고 닫는다. */
 export function PadPanel({ kind, load, value, onConfirm, onClose }: {
@@ -74,7 +101,7 @@ export function RestPanel({ a, now, onChange, onSkip }: { a: Active; now: number
   const left = (a.rest!.endsAt - now) / 1000
   return (
     <div class="panel rest">
-      <div class="fill" style={{ width: `${Math.min(100, (left / a.rest!.total) * 100)}%` }} />
+      <RestFill a={a} now={now} />
       <div class="head"><span>쉬는 시간</span></div>
       <div class="left num time">{clock(Math.ceil(left))}</div>
       <div class="then">{nextText(a)}</div>
@@ -130,22 +157,35 @@ export function CardioPanel({ e, editing, blocked, onNumbers, onOpen, onStart, o
   )
 }
 
-export function GoingPanel({ e, timer, now, onEdit, onChange, onFinish }: {
-  e: ActiveExercise; timer: Timer; now: number; onEdit: () => void; onChange: (seconds: number) => void; onFinish: () => void
+export function GoingPanel({ e, timer, now, onEdit, onChange, onFinish, onCancel }: {
+  e: ActiveExercise; timer: Timer; now: number; onEdit: () => void; onChange: (seconds: number) => void; onFinish: () => void; onCancel: () => void
 }) {
+  if (now < timer.startedAt) {
+    return (
+      <div class="panel work going">
+        <div class="head"><span>준비</span></div>
+        <div>
+          <div class="left num time">{Math.ceil((timer.startedAt - now) / 1000)}</div>
+          <div class="then">곧 {Math.round((timer.endsAt - timer.startedAt) / 1000)}초 시작</div>
+        </div>
+        <div class="controls single"><button onClick={onCancel}>취소</button></div>
+      </div>
+    )
+  }
   const left = Math.max(0, timer.endsAt - now)
   const fields = beforeFields(e.exercise)
+  const [step, unit] = e.exercise.load === 'time' ? [10, '10초'] : [60, '1분']
   return (
     <div class="panel work going">
       <div class="spent" style={{ width: `${100 - Math.min(100, (left / (timer.endsAt - timer.startedAt)) * 100)}%` }} />
       <div class="head"><span>남은 시간</span>{fields.length > 0 && <button onClick={onEdit}>고치기</button>}</div>
       <div>
         <div class="left num time">{leftClock(Math.ceil(left / 1000))}</div>
-        <div class="then">{fields.map((f) => `${DIALS[f].name} ${dialText(f, dialValue(e.sets[0], f))}${DIALS[f].unit}`).join(', ')}</div>
+        {e.exercise.load === 'cardio' && <div class="then">{fields.map((f) => `${DIALS[f].name} ${dialText(f, dialValue(e.sets[0], f))}${DIALS[f].unit}`).join(', ')}</div>}
       </div>
       <div class="controls">
-        <button onClick={() => onChange(-60)}>−1분</button>
-        <button onClick={() => onChange(60)}>+1분</button>
+        <button onClick={() => onChange(-step)}>−{unit}</button>
+        <button onClick={() => onChange(step)}>+{unit}</button>
         <button class="skip" onClick={onFinish}>마치기</button>
       </div>
     </div>

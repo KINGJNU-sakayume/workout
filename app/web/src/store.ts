@@ -5,7 +5,7 @@ import { isCompleted, type AppState, type RecordFile } from './domain/types.ts'
 import { openFrom } from './domain/calendar.ts'
 import { activityOf, RUN } from './domain/today.ts'
 import { addToRecord, applyWatch, recordOf, type WatchBatch } from './domain/watch.ts'
-import { addMemo, finish, localDate, settleCardio, start, startRun, type Active } from './domain/workout.ts'
+import { addMemo, finish, localDate, settleTimer, start, startRun, type Active } from './domain/workout.ts'
 import { isActive, isRecord, isState } from './files.ts'
 import type { Native } from './native.ts'
 
@@ -105,7 +105,7 @@ export class Store {
 
   /** 유산소의 시간이 다 됐으면 마친 것으로 적는다. 앱이 꺼져 있던 동안 끝났어도 끝난 시각은 맞다. */
   settleTimer(): void {
-    if (this.active) this.updateActive(settleCardio(this.active, this.now().getTime()))
+    if (this.active) this.updateActive(settleTimer(this.active, this.now().getTime()))
   }
 
   updateActive(next: Active): void {

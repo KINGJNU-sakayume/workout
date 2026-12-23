@@ -4,6 +4,8 @@ import type { Schedule } from '../../../../packages/schedule/src/schedule.ts'
 export type Load = 'weight' | 'assist' | 'bodyweight' | 'time' | 'cardio'
 /** 무게 칸이 없는 운동. 시간으로 하는 운동과 유산소는 횟수 자리에 초를 담는다. */
 export const weightless = (load: Load) => load === 'bodyweight' || load === 'time' || load === 'cardio'
+/** 시간을 재며 하는 운동. */
+export const isTimed = (load: Load) => load === 'time' || load === 'cardio'
 export const unitOf = (load: Load) => (load === 'time' ? '초' : '회')
 /** 유산소가 시간 말고 더 쓰는 값. 거리는 끝난 뒤에 적는다. */
 export type CardioField = 'incline' | 'speed' | 'distance'

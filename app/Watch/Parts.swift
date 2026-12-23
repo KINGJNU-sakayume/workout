@@ -1,4 +1,5 @@
 import SwiftUI
+import WorkoutCore
 
 extension Color {
     init(hex: UInt32) {
@@ -6,14 +7,19 @@ extension Color {
             red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255
         )
     }
-    static let ink = Color(hex: 0x14202B)
-    static let restYellow = Color(hex: 0xFFC61A)
-    static let restTrack = Color(hex: 0x3A3320)
-    static let watchBlue = Color(hex: 0x2F62F0)
-    static let blueDeep = Color(hex: 0x163BA3)
+    static let ink = Color(hex: 0x142130)
+    static let restYellow = Color(hex: 0xE9C46A)
+    static let restTrack = Color(hex: 0x3A3424)
+    /// 폰의 남색은 검은 바탕에서 보이지 않아 같은 계열의 밝은 색을 쓴다.
+    static let watchBlue = Color(hex: 0x2A6496)
+    static let blueDeep = Color(hex: 0x0A2440)
     static let watchTile = Color(hex: 0x1B242D)
     static let watchButton = Color(hex: 0x26313C)
     static let watchSubtitle = Color(hex: 0xDCE4EA)
+}
+
+func clock(_ seconds: Int) -> String {
+    String(format: "%d:%02d", seconds / 60, seconds % 60)
 }
 
 func number(_ size: CGFloat) -> Font { .custom("BarlowSemiCondensed-Bold", fixedSize: size) }
@@ -71,6 +77,8 @@ struct BigButton: View {
 struct WatchHeader: View {
     let name: String
     let subtitle: String
+    /// 쉬는 동안 고칠 때는 작은 글 대신 남은 시간이 흐른다.
+    var restEnd: Date?
     let u: CGFloat
 
     var body: some View {
@@ -81,10 +89,20 @@ struct WatchHeader: View {
                 .lineLimit(1)
                 .minimumScaleFactor(14.0 / 19.0)
                 .frame(height: 32 * u)
-            Text(subtitle)
-                .font(.system(size: 20 * u, weight: .semibold))
-                .foregroundStyle(Color.watchSubtitle)
-                .frame(height: 28 * u)
+            if let restEnd {
+                TimelineView(.periodic(from: restEnd.addingTimeInterval(-3600 + 0.02), by: 1)) { context in
+                    Text(clock(remainingSeconds(until: restEnd, now: context.date)))
+                        .font(number(24 * u))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.restYellow)
+                        .frame(height: 28 * u)
+                }
+            } else {
+                Text(subtitle)
+                    .font(.system(size: 20 * u, weight: .semibold))
+                    .foregroundStyle(Color.watchSubtitle)
+                    .frame(height: 28 * u)
+            }
         }
     }
 }

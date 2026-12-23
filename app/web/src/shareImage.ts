@@ -1,110 +1,97 @@
-import { summary } from './domain/summary.ts'
+import { shareRows } from './domain/summary.ts'
 import type { RecordFile } from './domain/types.ts'
 
-// 값은 DESIGN.md의 `공유 이미지`. 540×675로 그리고 두 배로 내보낸다.
-const WIDTH = 540
-const HEIGHT = 675
-const LEFT = 36
+// 아이폰 15 프로의 전체 화면(393×852)으로 그리고 세 배로 내보낸다. 값은 DESIGN-ADDED-3.md의 `결과 이미지`.
+const WIDTH = 393
+const HEIGHT = 852
+const LEFT = 24
 const RIGHT = WIDTH - LEFT
-const TOP = 32
-const GAP = 3
-const CARDIO_LINE = 29
-const korean = (weight: number, size: number) => `${weight} ${size}px Plex`
-const digits = (weight: number, size: number) => `${weight} ${size}px Barlow, Plex`
+const TOP = 56
+const BOTTOM = HEIGHT - 30
+const HEAD = 80
+const BLUE = '#103557'
+const WHITE = '#FFFFFF'
+const korean = (size: number) => `700 ${size}px Plex`
+const digits = (size: number) => `700 ${size}px Barlow, Plex`
+
+type Sizes = { above: number; below: number; nameLine: number; name: number; line: number; main: number; side: number }
+const LARGE: Sizes = { above: 9, below: 10, nameLine: 26, name: 19, line: 42, main: 38, side: 34 }
+/** 운동이 11개인 날의 크기. 그 사이는 고르게 줄고, 더 많으면 이것을 비율대로 줄인다. */
+const SMALL: Sizes = { above: 4, below: 5, nameLine: 20, name: 15, line: 29, main: 28, side: 27 }
+const BORDER = 2
+/** 운동이 적은 날에 줄 사이가 너무 벌어지지 않게 한다. */
+const MOST_GAP = 28
+
+function sizesFor(rows: number, lines: number, room: number): Sizes {
+  const height = (s: Sizes) => rows * (BORDER + s.above + s.below + s.nameLine) + lines * s.line
+  const [large, small] = [height(LARGE), height(SMALL)]
+  const toSmall = large <= room ? 0 : Math.min(1, (large - room) / (large - small))
+  const shrink = Math.min(1, room / small)
+  const keys = Object.keys(LARGE) as (keyof Sizes)[]
+  return Object.fromEntries(keys.map((k) => [k, (LARGE[k] + (SMALL[k] - LARGE[k]) * toSmall) * (toSmall === 1 ? shrink : 1)])) as Sizes
+}
 
 /** PNG를 base64로 돌려준다. 메모와 심박수는 넣지 않는다. */
 export async function drawShareImage(record: RecordFile): Promise<string> {
-  await Promise.all([korean(500, 16), korean(600, 16), korean(700, 84), korean(400, 14), digits(600, 20), digits(700, 46)]
-    .map((font) => document.fonts.load(font, '가1')))
+  await Promise.all([korean(64), digits(38)].map((font) => document.fonts.load(font, '가1')))
   const canvas = document.createElement('canvas')
-  canvas.width = WIDTH * 2
-  canvas.height = HEIGHT * 2
+  canvas.width = WIDTH * 3
+  canvas.height = HEIGHT * 3
   const c = canvas.getContext('2d')!
-  c.scale(2, 2)
-  c.fillStyle = '#1D4ED8'
+  c.scale(3, 3)
+  c.fillStyle = BLUE
   c.fillRect(0, 0, WIDTH, HEIGHT)
-  c.textBaseline = 'middle'
-
-  const text = (value: string, x: number, middle: number, font: string, align: CanvasTextAlign = 'left', color = '#FFFFFF', max?: number) => {
+  c.fillStyle = WHITE
+  const wide = (value: string, font: string) => {
     c.font = font
-    c.textAlign = align
-    c.fillStyle = color
-    c.fillText(value, x, middle, max)
     return c.measureText(value).width
   }
-  const { minutes, sets, volume, rows, cardio } = summary(record)
-
-  // 머리: 루틴 이름과 날짜
-  // 이름이 길면 날짜를 가리지 않게 글자를 줄인다.
-  const name = record.routineName ?? ''
-  c.letterSpacing = '-3.36px'
-  c.font = korean(700, 84)
-  const shrink = Math.min(1, 310 / c.measureText(name).width)
-  c.letterSpacing = `${-3.36 * shrink}px`
-  text(name, LEFT, TOP + 44, korean(700, 84 * shrink))
-  c.letterSpacing = '0px'
-  const [year, month, day] = record.date.split('-').map(Number)
-  const weekday = '일월화수목금토'[new Date(year, month - 1, day).getDay()]
-  text(`${year}년 ${month}월 ${day}일`, RIGHT, TOP + 52, korean(500, 16), 'right')
-  text(`${weekday}요일`, RIGHT, TOP + 76, korean(500, 16), 'right')
-
-  // 운동이 많으면 줄 높이와 간격을 줄여 한 장에 담는다.
-  const full = Math.max(0, rows.length * 71 - 9)
-  // 유산소는 블록 없이 맨 아래에 이름과 숫자 한 줄이다.
-  const lines = cardio.length && cardio.length * CARDIO_LINE - 5 + (rows.length ? 13 : 0)
-  const room = HEIGHT - TOP * 2 - 88 - 75 - (lines ? 69 : 41) - lines
-  const k = Math.min(1, room / Math.max(1, full))
-  const rowsTop = HEIGHT - TOP - lines - full * k
-
-  // 숫자 셋
-  const statTop = TOP + 88 + (rowsTop - TOP - 88 - 75) / 2
-  const stats = [[`${minutes ?? '–'}`, ' 분', '운동 시간'], [`${sets}`, ' 세트', '완료'], [volume.toLocaleString('ko-KR'), ' kg', '들어 올린 무게']]
-  const widths = stats.map(([value, unit, label]) => {
-    c.font = digits(700, 46)
-    const number = c.measureText(value).width
-    c.font = digits(600, 20)
-    const both = number + c.measureText(unit).width
-    c.font = korean(400, 14)
-    return { number, all: Math.max(both, c.measureText(label).width) }
-  })
-  const between = (RIGHT - LEFT - widths.reduce((sum, w) => sum + w.all, 0)) / 2
-  let x = LEFT
-  stats.forEach(([value, unit, label], i) => {
-    c.textBaseline = 'alphabetic'
-    text(value, x, statTop + 41, digits(700, 46))
-    text(unit, x + widths[i].number, statTop + 41, digits(600, 20))
-    c.textBaseline = 'middle'
-    text(label, x, statTop + 68, korean(400, 14))
-    x += widths[i].all + between
-  })
-
-  // 운동마다 세트 블록 한 줄
-  const mostSets = Math.max(1, ...rows.map((row) => row.blocks.length))
-  const usable = RIGHT - LEFT - GAP * Math.max(3, mostSets - 1)
-  rows.forEach((row, i) => {
-    const top = rowsTop + i * 71 * k
-    text(row.name, LEFT, top + 11 * k, korean(600, 16 * k), 'left', '#FFFFFF', 320)
-    if (i === 0) text('세트마다 kg×횟수', RIGHT, top + 11 * k, korean(500, 14 * k), 'right')
-    const font = digits(700, 19 * k)
+  /** 가운데 높이(middle)나 밑줄(baseline)에 맞춰 쓴다. */
+  const text = (value: string, x: number, y: number, font: string, align: CanvasTextAlign = 'left', baseline: CanvasTextBaseline = 'middle', max?: number) => {
     c.font = font
-    // 좁아도 글자는 들어가게 하고, 그래서 넘치면 줄 전체를 줄인다.
-    const wanted = row.blocks.map((b) => Math.max(b.width * usable, c.measureText(b.text).width + 10))
-    const fit = Math.min(1, usable / wanted.reduce((sum, w) => sum + w, 0))
-    let left = LEFT
-    row.blocks.forEach((block, j) => {
-      const width = wanted[j] * fit
-      c.fillStyle = '#FFFFFF'
-      c.beginPath()
-      c.roundRect(left, top + 26 * k, width, 36 * k, 7 * k)
-      c.fill()
-      text(block.text, left + width / 2, top + 45 * k, font, 'center', '#163BA3', width - 4)
-      left += width + GAP
-    })
-  })
-  cardio.forEach((line, i) => {
-    const middle = HEIGHT - TOP - 12 - (cardio.length - 1 - i) * CARDIO_LINE
-    text(line.name, LEFT, middle, korean(600, 16), 'left', '#FFFFFF', 200)
-    text(line.text, RIGHT, middle, digits(600, 19), 'right', '#FFFFFF', RIGHT - LEFT - 210)
-  })
+    c.textAlign = align
+    c.textBaseline = baseline
+    c.fillText(value, x, y, max)
+  }
+
+  // 머리: 루틴 이름과 날짜. 이름이 길면 날짜를 가리지 않게 글자를 줄인다.
+  const [year, month, day] = record.date.split('-').map(Number)
+  const date = `${month}월 ${day}일`
+  const name = record.routineName ?? ''
+  const nameRoom = RIGHT - LEFT - wide(date, korean(17)) - 16
+  c.letterSpacing = '-2.56px'
+  const nameSize = 64 * Math.min(1, nameRoom / wide(name, korean(64)))
+  c.letterSpacing = `${-0.04 * nameSize}px`
+  text(name, LEFT, TOP + 34, korean(nameSize))
+  c.letterSpacing = '0px'
+  text(date, RIGHT, TOP + 26, korean(17), 'right')
+  text(`${'일월화수목금토'[new Date(year, month - 1, day).getDay()]}요일`, RIGHT, TOP + 50, korean(17), 'right')
+
+  // 한 순서대로 운동 이름, 그 아래에 무게와 세트 수, 오른쪽에 횟수
+  const rows = shareRows(record)
+  const lines = rows.reduce((sum, row) => sum + row.lines.length, 0)
+  const room = BOTTOM - TOP - HEAD
+  const s = sizesFor(rows.length, lines, room)
+  const used = rows.length * (BORDER + s.above + s.below + s.nameLine) + lines * s.line
+  const gap = Math.min(MOST_GAP, Math.max(0, room - used) / Math.max(1, rows.length - 1))
+  let y = TOP + HEAD
+  for (const row of rows) {
+    c.fillStyle = 'rgba(255, 255, 255, 0.3)'
+    c.fillRect(LEFT, y, RIGHT - LEFT, BORDER)
+    c.fillStyle = WHITE
+    y += BORDER + s.above
+    text(row.name, LEFT, y + s.nameLine / 2, korean(s.name), 'left', 'middle', RIGHT - LEFT)
+    y += s.nameLine
+    for (const { main, side } of row.lines) {
+      // 세트가 많아 한 줄에 안 들어가면 두 글자를 함께 줄인다.
+      const needed = wide(main, digits(s.main)) + (side ? 14 + wide(side, digits(s.side)) : 0)
+      const fit = Math.min(1, (RIGHT - LEFT) / needed)
+      const base = y + s.line * 0.79
+      text(main, LEFT, base, digits(s.main * fit), 'left', 'alphabetic')
+      text(side, RIGHT, base, digits(s.side * fit), 'right', 'alphabetic')
+      y += s.line
+    }
+    y += s.below + gap
+  }
   return canvas.toDataURL('image/png').split(',')[1]
 }

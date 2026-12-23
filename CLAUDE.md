@@ -5,7 +5,8 @@
 ## 만들기 전에 읽을 것
 
 - 동작: `docs/superpowers/specs/2026-12-22-workout-design.md`
-- 유산소, 러닝 날, 앱 갱신 알림: `docs/design/DESIGN-CARDIO.md`. 다른 문서와 다르면 이 문서가 최신이다
+- 색, 세트 숫자 이어 바꾸기, 쉬는 중에 고치기, 버티는 운동, 결과 이미지: `docs/design/DESIGN-ADDED-3.md`. 다른 문서와 다르면 이 문서가 최신이다
+- 유산소, 러닝 날, 앱 갱신 알림: `docs/design/DESIGN-CARDIO.md`. 그다음으로 최신이다
 - 순서에 추가, 짧은 글 쓰기, 새 운동, 무게가 빈 운동, 러닝을 마친 날: `docs/design/DESIGN-ADDED-2.md`. 그다음으로 최신이다
 - 오늘, 달력, 루틴, 설정, 순서 규칙, 데이터: `docs/design/DESIGN-ROUTINES.md`
 - 운동 중 추가 화면, 설정, 워치: `docs/design/DESIGN-ADDED.md`
@@ -18,7 +19,7 @@
 - 화면을 만들거나 고치면 실행 화면을 캡처해 `docs/design/screens/`의 그림과 나란히 놓고 비교한다. 다른 점을 고친 뒤 끝났다고 말한다.
 - 디자인에 없는 화면이나 상태가 필요하면 만들기 전에 원진에게 묻는다.
 - `docs/design/mockups/*.dc.html`은 정확한 값을 확인하는 원본이다. 앱 코드로 복사하지 않는다.
-- 어긋나면 `DESIGN-CARDIO.md`, `DESIGN-ADDED-2.md`, `DESIGN-ROUTINES.md`, `DESIGN-ADDED.md`, 나머지 순서로 따른다. 나머지끼리는 동작은 설계 문서가, 모양은 `DESIGN.md`가 기준이고, 그래도 어긋나면 묻는다.
+- 어긋나면 `DESIGN-ADDED-3.md`, `DESIGN-CARDIO.md`, `DESIGN-ADDED-2.md`, `DESIGN-ROUTINES.md`, `DESIGN-ADDED.md`, 나머지 순서로 따른다. 나머지끼리는 동작은 설계 문서가, 모양은 `DESIGN.md`가 기준이고, 그래도 어긋나면 묻는다.
 - 알약, 칩, 상자를 새로 더하지 않는다.
 
 ## 지킬 것

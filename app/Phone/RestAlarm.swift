@@ -1,10 +1,10 @@
 import UserNotifications
 
-/// 쉬는 시간이나 유산소가 끝날 때 울리는 알림 하나.
+/// 쉬는 시간과, 재고 있는 운동이 끝날 때 울리는 알림. 종류마다 하나씩이다.
 @MainActor
 final class RestAlarm: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
-    private let id = "rest"
+    enum Kind: String { case rest, timer }
 
     override init() {
         super.init()
@@ -16,7 +16,8 @@ final class RestAlarm: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// 같은 이름으로 예약하면 전 알림을 대신한다.
-    func set(endsAt: Date?, body: String) {
+    func set(_ kind: Kind, endsAt: Date?, body: String) {
+        let id = kind.rawValue
         center.removeDeliveredNotifications(withIdentifiers: [id])
         guard let left = endsAt?.timeIntervalSinceNow, left > 0 else {
             center.removePendingNotificationRequests(withIdentifiers: [id])

@@ -2,6 +2,7 @@
 import { nextText } from './domain/text.ts'
 import type { RecordFile } from './domain/types.ts'
 import { idleOf, workoutForWatch, type WatchBatch } from './domain/watch.ts'
+import { finishTimer } from './domain/workout.ts'
 import type { Native, WatchNative, WatchStatus } from './native.ts'
 import type { Store } from './store.ts'
 
@@ -22,8 +23,7 @@ export class WatchLink {
   private acked: string[] = []
   private sent = ''
   private seq = 0
-  private alarm: string | undefined
-  private alarmAt: number | null = null
+  private alarms: { [kind in 'rest' | 'timer']?: { endsAt: number | null; body: string } } = {}
   private receiving: Promise<unknown> = Promise.resolve()
   private held = false
   private waiting: WatchBatch[] = []
@@ -120,20 +120,24 @@ export class WatchLink {
   /** 워치가 재고 있으면 워치가 진동한다. 없거나 끊겼으면 폰이 알린다. */
   private setAlarm(): void {
     const { active, state } = this.store
-    const rest = active && (state.restAlarm ?? true) ? active.rest?.endsAt : undefined
     const timer = active?.timer
-    // 유산소의 시간이 다 되는 것은 쉬는 시간 알림을 꺼도 알린다. 둘이 함께 흐르면 먼저 끝나는 것부터다.
-    const cardio = timer && !(rest && rest > this.now().getTime() && rest < timer.endsAt) ? timer : undefined
-    const endsAt = (active && this.link !== 'on' && (cardio?.endsAt ?? rest)) || null
-    const name = cardio && active!.exercises.find((e) => e.sets.some((s) => s.id === cardio.setId))?.exercise.name
-    const body = !endsAt ? '' : name ? `${name} 완료` : nextText(active!)
-    const alarm = `${endsAt} ${body}`
-    if (alarm === this.alarm) return
+    const exercise = timer && active.exercises.find((e) => e.sets.some((s) => s.id === timer.setId))?.exercise
+    this.alarmFor('timer', timer?.endsAt, exercise ? `${exercise.name} 완료` : '')
+    // 버티는 운동 뒤에는 쉰다. 폰이 잠겨 있으면 그때 예약할 수 없으므로 미리 한다.
+    const then = active && timer && exercise?.load === 'time' ? finishTimer(active, timer.endsAt) : active
+    // 재고 있는 운동이 끝나는 것은 쉬는 시간 알림을 꺼도 알린다.
+    this.alarmFor('rest', (state.restAlarm ?? true) ? then?.rest?.endsAt : undefined, then ? nextText(then) : '')
+  }
+
+  private alarmFor(kind: 'rest' | 'timer', at: number | undefined, text: string): void {
+    const endsAt = (this.link !== 'on' && at) || null
+    const body = endsAt ? text : ''
+    const before = this.alarms[kind]
+    if (before && before.endsAt === endsAt && before.body === body) return
+    this.alarms[kind] = { endsAt, body }
     // 시간이 다 되면 바로 완료로 바뀐다. 그때 막 울리는 알림을 지우지 않는다.
-    const ringing = endsAt === null && this.alarmAt !== null && active && this.now().getTime() >= this.alarmAt && this.now().getTime() < this.alarmAt + 5000
-    this.alarm = alarm
-    this.alarmAt = endsAt
-    if (ringing) return
-    void this.native.setRestAlarm(endsAt, body).catch(() => {})
+    const now = this.now().getTime()
+    if (endsAt === null && before?.endsAt && this.store.active && now >= before.endsAt && now < before.endsAt + 5000) return
+    void this.native.setAlarm(kind, endsAt, body).catch(() => {})
   }
 }
