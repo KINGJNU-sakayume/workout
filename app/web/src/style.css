@@ -69,9 +69,21 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .next + .list { margin: 14px 0 8px }
 /* 스크롤하는 목록이 줄어들어 버튼은 늘 보인다. */
 .next ~ .primary { margin-top: 0 }
-.ran { flex-shrink: 0; height: 72px; padding: 0 8px 0 24px; border-radius: 22px; background: var(--done); display: flex; justify-content: space-between; align-items: center }
-.ran span { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700 }
-.ran button { height: 56px; padding: 0 16px; color: var(--blue); font-size: 17px; font-weight: 600 }
+.small.ran { margin-top: 24px; display: flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 700 }
+.lasts.run { grid-template-columns: repeat(3, auto) }
+.next + .lasts { margin: 14px 0 0 }
+.recent { flex-shrink: 0; margin-top: 34px; padding-top: 20px; border-top: 1px solid var(--hairline); display: flex; justify-content: space-between; font-size: 18px; line-height: 26px; font-weight: 600 }
+.recent .num { font-size: 19px }
+.chart { flex: 1 1 0; min-height: 0; margin-top: 12px; display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 2px solid var(--ink) }
+.chart > div { min-height: 0; display: flex; flex-direction: column; align-items: center }
+.chart .num { flex-shrink: 0; order: 1; font-size: 18px; line-height: 26px; font-weight: 600 }
+.chart i { order: 2; flex-basis: 0; min-height: 0; width: 30px; border-radius: 6px 6px 0 0; background: #C3CDD6 }
+.chart .air { order: 0; background: none }
+.chart > :last-child .num { color: var(--blue) }
+.chart > :last-child i:not(.air) { background: var(--blue) }
+.dates { flex-shrink: 0; display: grid; grid-template-columns: repeat(7, 1fr); margin: 6px 0 14px }
+.dates span { text-align: center; font-size: 14px; line-height: 22px; color: var(--muted) }
+.no-run { flex: 1 1 0; display: flex; align-items: center; justify-content: center; font-size: 17px; color: var(--muted) }
 .none { flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; text-align: center; font-size: 40px; line-height: 56px }
 .none h1 { font-size: 40px; line-height: 56px; letter-spacing: -0.03em }
 .none .primary { margin-top: 28px; line-height: normal }
@@ -105,6 +117,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .row .num { font-size: 27px; font-weight: 600; white-space: nowrap }
 .row .num span { font-size: 15px; font-weight: 500 }
 .row .num .kg { font-size: 16px }
+.row .all { display: flex; gap: 14px }
 .row b { font-size: 18px; font-weight: 700 }
 .row .check { width: 48px; height: 56px; display: flex; align-items: center; justify-content: center }
 .row i { width: 30px; height: 30px; border: 2.5px solid #8494A3; border-radius: 50%; display: flex; align-items: center; justify-content: center }
@@ -142,6 +155,28 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .steps { display: flex; gap: 8px }
 .steps button { width: 64px; height: 48px; border-radius: 14px; background: var(--blue-deep); font-size: 26px; font-weight: 500 }
 .one .steps button { width: 96px }
+/* 유산소: 이름이 위에 있고, 셋이면 작아진다 */
+.dials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+.dials.one { grid-template-columns: 1fr }
+.dials.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px }
+.dials > div { display: flex; flex-direction: column; align-items: center }
+.dials .name { font-size: 17px; line-height: 24px; font-weight: 600 }
+.dial { display: block; margin-top: 16px; height: 76px; white-space: nowrap; font-size: 18px; font-weight: 600 }
+.dial .num { font-size: 76px; line-height: 76px; font-weight: 700 }
+.three .dial { font-size: 15px }
+.three .dial .num { font-size: 56px }
+.dials .steps { margin-top: 6px }
+.three .steps button { width: 50px }
+.answer { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px }
+.answer .skip { border-radius: 22px; background: var(--blue-deep); font-size: 19px; font-weight: 600 }
+.work .primary:disabled { background: var(--done); color: #6B7986 }
+.panel > .spent { position: absolute; right: 0; top: 0; bottom: 0; background: var(--blue-deep) }
+.going .head { align-items: center; height: 24px }
+.going .head button { height: 44px; padding-left: 16px; font-weight: 600 }
+.going .left { text-align: center; font-size: 136px; line-height: 124px; font-weight: 700 }
+.going .then { margin-top: 6px; min-height: 26px; text-align: center; font-size: 18px; line-height: 26px; font-weight: 600 }
+.going .controls button { background: rgba(255, 255, 255, 0.18) }
+.going .controls .skip { background: #FFFFFF; color: var(--blue-deep) }
 /* 키패드 */
 .outside { position: absolute; inset: 0 }
 .panel.pad { height: 128px; padding: 0 24px; flex-direction: row; align-items: center }
@@ -250,7 +285,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .lines small { display: block; font-size: 14px; line-height: 20px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .line-row svg, .detail svg { flex-shrink: 0 }
 .settings > * { min-height: 64px }
-.settings .line-row:has(small) { min-height: 76px }
+.settings .line-row:has(small), .settings .switch:has(small) { min-height: 76px }
 .split { height: 30px }
 .add { width: 100%; height: 60px; border-top: 1px solid var(--hairline); color: var(--blue); font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; align-items: center }
 .pick { display: block; width: 100%; height: 52px; color: var(--muted); font-size: 18px; font-weight: 500; text-align: left }

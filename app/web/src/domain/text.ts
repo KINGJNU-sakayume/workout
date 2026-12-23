@@ -1,4 +1,5 @@
 // 숫자와 기록을 화면의 글로 바꾼다.
+import { cardioText } from './cardio.ts'
 import { unitOf, type Load, type RecordFile, type SetNumbers } from './types.ts'
 import { nextSet, type Active } from './workout.ts'
 
@@ -9,7 +10,13 @@ export function clock(seconds: number): string {
   return h ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`
 }
 
-export const numbersText = ({ weight, reps }: SetNumbers, load: Load) => (weight === null ? '' : `${weight}kg `) + `${reps}${unitOf(load)}`
+/** 유산소의 남은 시간. 한 시간이 넘어도 분으로 써서 자리가 늘지 않는다. */
+export const leftClock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
+export function numbersText(n: SetNumbers, load: Load): string {
+  if (load === 'cardio') return cardioText(n)
+  return (n.weight === null ? '' : `${n.weight}kg `) + `${n.reps}${unitOf(load)}`
+}
 
 /** 쉬는 시간이 끝나면 할 것. 두고 간 운동으로 돌아갈 때는 몇 세트부터인지 알려 준다. */
 export function nextText(a: Active): string {
@@ -23,6 +30,7 @@ export function nextText(a: Active): string {
 /** 지난번 40kg 10, 10, 9회. 무게가 바뀐 곳에서만 무게를 다시 쓴다. */
 export function lastText(sets: SetNumbers[] | undefined, load: Load): string {
   if (!sets) return '처음 하는 운동'
+  if (load === 'cardio') return `지난번 ${cardioText(sets[0])}`
   const parts = sets.map((s, i) => (s.weight !== null && s.weight !== sets[i - 1]?.weight ? `${s.weight}kg ${s.reps}` : `${s.reps}`))
   return `지난번 ${parts.join(', ')}${unitOf(load)}`
 }

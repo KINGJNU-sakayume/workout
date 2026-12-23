@@ -23,7 +23,7 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>운동 시간과 심박수를 읽어 기록에 보여줘요.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>근력운동을 건강 앱에 저장해요.</string>
+	<string>근력운동과 러닝을 건강 앱에 저장해요.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>BarlowSemiCondensed-SemiBold.ttf</string>

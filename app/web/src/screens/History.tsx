@@ -22,7 +22,7 @@ export function History({ store, date, onSummary, onClose }: { store: Store; dat
                   </div>
                 ))}
               </div>
-              {r.exercises.length > 0 && <button class="wide" onClick={() => onSummary(r)}>요약 이미지 만들기</button>}
+              {r.kind === 'routine' && r.exercises.length > 0 && <button class="wide" onClick={() => onSummary(r)}>요약 이미지 만들기</button>}
             </section>
           ))}
         </div>

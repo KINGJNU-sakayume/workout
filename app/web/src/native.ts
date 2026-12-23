@@ -11,6 +11,8 @@ export interface Native {
   /** 알림을 보내도 되는지 묻는다. 이미 답했으면 다시 묻지 않는다. */
   askForAlarm(): Promise<void>
   setRestAlarm(endsAt: number | null, body: string): Promise<void>
+  /** 앱이 만료되기 전에 알리도록 예약하거나 지우고, 만료 시각을 돌려준다. 읽을 수 없으면 null이다. */
+  renewal(on: boolean): Promise<number | null>
   share(pngBase64: string): Promise<void>
   savePhoto(pngBase64: string): Promise<'saved' | 'denied'>
   openSettings(): Promise<void>
@@ -20,7 +22,7 @@ export type WatchStatus = { reachable: boolean; recording: boolean; /** 다른 �
 
 export interface WatchNative {
   /** 워치 앱을 깨워 운동 기록을 시작한다. */
-  startWatch(): Promise<void>
+  startWatch(kind: 'strength' | 'run'): Promise<void>
   /** 늘 전체를 보낸다. 끊겨 있으면 마지막 것만 나중에 간다. */
   sendWatch(text: string): Promise<void>
   /** `receive`가 끝날 때까지 폰이 앱을 재우지 않는다. */

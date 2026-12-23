@@ -7,7 +7,7 @@ import WorkoutCore
 /// 화면이 보는 것. 폰에서 받고, 워치에서 한 것을 파일에 쓴 뒤 폰에 보낸다.
 @MainActor @Observable
 final class WatchModel: NSObject {
-    enum Screen: Equatable { case idle, lifting, editing, resting, restOver, finished, interrupted }
+    enum Screen: Equatable { case idle, lifting, editing, resting, restOver, going, cardioOver, finished, interrupted }
     enum Field { case weight, reps }
     struct Draft: Equatable {
         let setId: String
@@ -20,6 +20,8 @@ final class WatchModel: NSObject {
     private(set) var idle: WatchSnapshot.Idle?
     private(set) var resting: WatchWorkout.Rest?
     private(set) var draft: Draft?
+    /// 시간이 다 된 유산소. `확인`을 누를 때까지 보여준다.
+    private(set) var cardioOver: (name: String, minutes: Int)?
     private var restOver = false
     private var interrupted = false
 
@@ -30,6 +32,9 @@ final class WatchModel: NSObject {
     @ObservationIgnored private var recording: Task<Void, Never>?
     @ObservationIgnored private var seenRest: WatchWorkout.Rest?
     @ObservationIgnored private var haptic: Task<Void, Never>?
+    @ObservationIgnored private var seenTimer: WatchWorkout.Timer?
+    @ObservationIgnored private var cardioHaptic: Task<Void, Never>?
+    @ObservationIgnored private var buzzing: Task<Void, Never>?
     /// 하던 운동에서 마친 세트의 수. 끝난 뒤 건강 앱에 남길지 정한다.
     @ObservationIgnored private var doneCount = 0
     @ObservationIgnored private var sending: Task<Void, Never>?
@@ -49,9 +54,11 @@ final class WatchModel: NSObject {
     var screen: Screen {
         guard let workout else { return .idle }
         if interrupted { return .interrupted }
+        if cardioOver != nil { return .cardioOver }
         if workout.isFinished { return .finished }
         if resting != nil { return .resting }
         if restOver { return .restOver }
+        if workout.timer != nil, workout.now?.exercise.load == .cardio { return .going }
         return draft == nil ? .lifting : .editing
     }
 
@@ -61,6 +68,19 @@ final class WatchModel: NSObject {
     func extendRest() { act { try $0.extendRest(by: 10, now: Date()) } }
     func skipRest() { act { try $0.skipRest(now: Date()) } }
     func end() { act { try $0.end(now: Date()) } }
+    func startCardio() { act { try $0.startCardio(now: Date()) } }
+    func extendCardio() { act { try $0.extendCardio(by: 60, now: Date()) } }
+    func finishCardio() {
+        // 직접 마친 것은 알리지 않고 다음으로 간다.
+        guard allowsPress else { return }
+        seenTimer = nil
+        act { try $0.finishCardio(now: Date()) }
+    }
+    func dismissCardioOver() {
+        guard allowsPress else { return }
+        cardioOver = nil
+        changed()
+    }
     func dismissRestOver() {
         guard allowsPress else { return }
         restOver = false
@@ -83,7 +103,7 @@ final class WatchModel: NSObject {
         guard let now = workout?.now, var next = draft else { return }
         switch next.field {
         case .weight: next.weight = max(0, (next.weight ?? 20) + Double(by) * now.exercise.step)
-        case .reps: next.reps = max(1, next.reps + by * now.exercise.load.repStep)
+        case .reps: next.reps = now.exercise.load.clamped(next.reps + by * now.exercise.load.repStep)
         }
         draft = next
     }
@@ -123,12 +143,13 @@ final class WatchModel: NSObject {
     }
 
     private func refresh() {
-        if box.workout?.head.id != workout?.head.id { interrupted = false }
+        if box.workout?.head.id != workout?.head.id { (interrupted, cardioOver) = (false, nil) }
         if let workout { doneCount = workout.doneCount }
         workout = box.workout
         idle = box.idle
         if draft != nil, draft?.setId != workout?.now?.set.id { draft = nil }
         followRest()
+        followTimer()
         changed()
     }
 
@@ -153,6 +174,53 @@ final class WatchModel: NSObject {
         }
     }
 
+    /// 유산소의 시간이 다 되면 마친 것으로 적고 알린다. 폰이 먼저 적었어도 워치가 알린다.
+    private func followTimer() {
+        let timer = workout?.timer
+        guard timer != seenTimer else { return }
+        let before = seenTimer
+        seenTimer = timer
+        cardioHaptic?.cancel()
+        if timer == nil, let before, isDone(before.setId), Date() > before.end.addingTimeInterval(-1) { return cardioEnded(before) }
+        guard let timer else { return }
+        cardioHaptic = Task { [weak self] in
+            while timer.end > Date() {
+                try? await Task.sleep(for: .seconds(timer.end.timeIntervalSinceNow), tolerance: .zero)
+                if Task.isCancelled { return }
+            }
+            self?.timeUp(timer)
+        }
+    }
+
+    private func isDone(_ setId: String) -> Bool {
+        workout?.exercises.contains { $0.sets.contains { $0.id == setId && $0.done } } ?? false
+    }
+
+    private func timeUp(_ timer: WatchWorkout.Timer) {
+        guard workout?.timer == timer else { return }
+        // 파일에 쓰지 못하면 하는 중으로 남고, 다음에 앱을 볼 때 다시 적는다.
+        do { try box.finishCardio(now: Date()) } catch { return }
+        refresh()
+        send()
+    }
+
+    private func cardioEnded(_ timer: WatchWorkout.Timer) {
+        guard let exercise = workout?.exercises.first(where: { $0.sets.contains { $0.id == timer.setId } }),
+              let set = exercise.sets.first(where: { $0.id == timer.setId }) else { return }
+        // 앱이 멈춰 있다가 늦게 깨어난 것이면 알리지 않는다.
+        guard Date().timeIntervalSince(timer.end) < 60 else { return }
+        cardioOver = (exercise.name, set.reps / 60)
+        guard Date().timeIntervalSince(timer.end) < 2 else { return }
+        buzzing?.cancel()
+        buzzing = Task { [weak self] in
+            for count in 1...3 {
+                if count > 1 { try? await Task.sleep(for: .seconds(1), tolerance: .zero) }
+                guard !Task.isCancelled, self?.cardioOver != nil else { return }
+                WKInterfaceDevice.current().play(.notification)
+            }
+        }
+    }
+
     private func restEnded(_ rest: WatchWorkout.Rest) async {
         guard resting == rest else { return }
         resting = nil
@@ -170,10 +238,10 @@ final class WatchModel: NSObject {
     // MARK: 운동 기록
 
     /// 폰의 `startWatchApp`이 깨웠다.
-    func startedByPhone() {
+    func startedByPhone(running: Bool) {
         interrupted = false
         recordedId = nil
-        startRecording()
+        startRecording(running: running)
     }
 
     func recover() {
@@ -185,6 +253,7 @@ final class WatchModel: NSObject {
 
     /// 운동 중에 워치 앱을 직접 열어도 이어서 잰다.
     func becameActive() {
+        if let timer = workout?.timer, timer.end <= Date() { timeUp(timer) }
         if workout != nil, !recorder.isRecording, !interrupted { startRecording() }
         send()
     }
@@ -201,10 +270,11 @@ final class WatchModel: NSObject {
         }
     }
 
-    private func startRecording() { run { [self] in await start() } }
+    private func startRecording(running: Bool? = nil) { run { [self] in await start(running: running) } }
 
-    private func start() async {
-        try? await recorder.start()
+    /// 러닝 날은 실내 달리기로, 나머지는 근력운동으로 잰다.
+    private func start(running: Bool? = nil) async {
+        try? await recorder.start(running: running ?? (workout?.head.kind == "run"))
         if recorder.isRecording, recordedId == nil { recordedId = workout?.head.id }
         report()
     }

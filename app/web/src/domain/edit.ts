@@ -1,11 +1,14 @@
 // 루틴, 순서, 운동을 고치는 규칙. 받은 상태는 그대로 두고 새 상태를 돌려준다.
 import { addSlot, deleteRoutine, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
+import { CARDIO_PART, cardioNumbers } from './cardio.ts'
 import { lastSets } from './numbers.ts'
 import { planName } from './today.ts'
 import type { AppState, Exercise, RecordFile, RoutineItem } from './types.ts'
 
 /** 운동의 부위. 루틴의 이름과는 상관없다. */
 export const PARTS = ['가슴', '등', '어깨', '팔', '하체', '복근']
+/** 운동을 고르는 화면의 부위. 유산소는 다른 운동의 부위로 고를 수 없다. */
+export const SHELVES = [...PARTS, CARDIO_PART]
 export const DAYS = ['월', '화', '수', '목', '금', '토', '일']
 const STEPS = [1, 2, 2.5, 5, 10, 20]
 
@@ -14,8 +17,10 @@ function withItems(state: AppState, routineId: string, change: (items: RoutineIt
 }
 
 /** 지난번에 한 숫자, 없으면 10회 3세트. 무게는 첫 세트에서 정한다. */
-function newItem(records: RecordFile[], exerciseId: string): RoutineItem {
+function newItem(state: AppState, records: RecordFile[], exerciseId: string): RoutineItem {
   const last = lastSets(records, exerciseId)
+  const exercise = state.exercises.find((e) => e.id === exerciseId)
+  if (exercise?.load === 'cardio') return { exerciseId, sets: 1, rest: 0, ...cardioNumbers(exercise, last?.[0]) }
   return { exerciseId, sets: last?.length ?? 3, reps: last?.[0].reps ?? 10, weight: last?.[0].weight ?? null, rest: 90 }
 }
 
@@ -24,7 +29,7 @@ export function addRoutine(
 ): AppState {
   return {
     ...state,
-    routines: [...state.routines, { id, name: name.trim(), items: exerciseIds.map((e) => newItem(records, e)) }],
+    routines: [...state.routines, { id, name: name.trim(), items: exerciseIds.map((e) => newItem(state, records, e)) }],
     schedule: addSlot(state.schedule, { id: slotId, activity: { kind: 'routine', routineId: id } }),
   }
 }
@@ -40,7 +45,7 @@ export function removeRoutine(state: AppState, routineId: string): AppState {
 
 export function addExercises(state: AppState, records: RecordFile[], routineId: string, exerciseIds: string[]): AppState {
   return withItems(state, routineId, (items) => [
-    ...items, ...exerciseIds.filter((id) => !items.some((i) => i.exerciseId === id)).map((id) => newItem(records, id)),
+    ...items, ...exerciseIds.filter((id) => !items.some((i) => i.exerciseId === id)).map((id) => newItem(state, records, id)),
   ])
 }
 
@@ -61,9 +66,11 @@ export function moveItem(state: AppState, routineId: string, exerciseId: string,
 
 /** 0kg은 빈 무게와 구분되지 않으므로 그 아래로는 내리지 않는다. */
 export function setItem(state: AppState, routineId: string, exerciseId: string, to: Partial<Omit<RoutineItem, 'exerciseId'>>): AppState {
+  const exercise = state.exercises.find((e) => e.id === exerciseId)
   return withItems(state, routineId, (items) => items.map((i) => {
     if (i.exerciseId !== exerciseId) return i
     const next = { ...i, ...to }
+    if (exercise?.load === 'cardio') return { exerciseId, sets: 1, rest: 0, ...cardioNumbers(exercise, next) }
     return {
       ...next, sets: Math.max(1, next.sets), reps: Math.max(1, next.reps), rest: Math.max(10, next.rest),
       weight: next.weight !== null && next.weight <= 0 ? i.weight : next.weight,
@@ -89,7 +96,7 @@ export function putExercise(state: AppState, exercise: Exercise): AppState {
 /** 이 운동들에 가장 많은 부위. 없으면 첫 부위. */
 export function firstPart(state: AppState, exerciseIds: string[]): string {
   const count = (part: string) => state.exercises.filter((e) => e.part === part && exerciseIds.includes(e.id)).length
-  return PARTS.reduce((best, part) => (count(part) > count(best) ? part : best))
+  return SHELVES.reduce((best, part) => (count(part) > count(best) ? part : best))
 }
 
 export function changeStep(step: number, by: 1 | -1): number {

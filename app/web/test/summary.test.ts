@@ -40,3 +40,13 @@ test('무게를 적지 않은 세트도 그릴 수 있다', () => {
   assert.deepEqual(s.rows[0].blocks, [{ text: '10회', width: 1 }])
   assert.equal(s.volume, 0)
 })
+
+test('유산소는 세트 수와 막대에 넣지 않고 한 줄씩 쓴다', () => {
+  const strength: Row = ['맨몸', 'bodyweight', [[null, 10], [null, 10]]]
+  const s = summary({ ...record(strength), exercises: [
+    { exerciseId: 'c', name: '사이클', load: 'cardio', sets: [{ id: '1', weight: null, reps: 300, distance: 2 }] }, ...record(strength).exercises,
+    { exerciseId: 'w', name: '걷기', load: 'cardio', sets: [{ id: '2', weight: null, reps: 1200, incline: 10, speed: 5 }] },
+  ] })
+  assert.deepEqual([s.sets, s.rows.length, s.rows[0].blocks[0].width], [2, 1, 0.5])
+  assert.deepEqual(s.cardio, [{ name: '사이클', text: '5분, 2.0km' }, { name: '걷기', text: '10%, 5.0km/h, 20분' }])
+})

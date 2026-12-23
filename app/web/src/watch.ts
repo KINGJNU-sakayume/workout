@@ -23,6 +23,7 @@ export class WatchLink {
   private sent = ''
   private seq = 0
   private alarm: string | undefined
+  private alarmAt: number | null = null
   private receiving: Promise<unknown> = Promise.resolve()
   private held = false
   private waiting: WatchBatch[] = []
@@ -50,7 +51,7 @@ export class WatchLink {
   }
 
   restart(): void {
-    void this.native.startWatch().catch(() => {})
+    void this.native.startWatch(this.store.active?.kind ?? 'strength').catch(() => {})
   }
 
   /** 메모를 쓰는 동안에는 워치에서 끝내도 화면을 닫지 않는다. 돌려주는 것을 부르면 미룬 것을 한다. */
@@ -119,11 +120,20 @@ export class WatchLink {
   /** 워치가 재고 있으면 워치가 진동한다. 없거나 끊겼으면 폰이 알린다. */
   private setAlarm(): void {
     const { active, state } = this.store
-    const endsAt = (active && (state.restAlarm ?? true) && this.link !== 'on' && active.rest?.endsAt) || null
-    const body = active && endsAt ? nextText(active) : ''
+    const rest = active && (state.restAlarm ?? true) ? active.rest?.endsAt : undefined
+    const timer = active?.timer
+    // 유산소의 시간이 다 되는 것은 쉬는 시간 알림을 꺼도 알린다. 둘이 함께 흐르면 먼저 끝나는 것부터다.
+    const cardio = timer && !(rest && rest > this.now().getTime() && rest < timer.endsAt) ? timer : undefined
+    const endsAt = (active && this.link !== 'on' && (cardio?.endsAt ?? rest)) || null
+    const name = cardio && active!.exercises.find((e) => e.sets.some((s) => s.id === cardio.setId))?.exercise.name
+    const body = !endsAt ? '' : name ? `${name} 완료` : nextText(active!)
     const alarm = `${endsAt} ${body}`
     if (alarm === this.alarm) return
+    // 시간이 다 되면 바로 완료로 바뀐다. 그때 막 울리는 알림을 지우지 않는다.
+    const ringing = endsAt === null && this.alarmAt !== null && active && this.now().getTime() >= this.alarmAt && this.now().getTime() < this.alarmAt + 5000
     this.alarm = alarm
+    this.alarmAt = endsAt
+    if (ringing) return
     void this.native.setRestAlarm(endsAt, body).catch(() => {})
   }
 }

@@ -19,10 +19,12 @@ const native: Native & WatchNative = {
   async setAside(name) { await ask('setAside', { name }) },
   async askForAlarm() { await ask('askForAlarm') },
   async setRestAlarm(endsAt, body) { await ask('restAlarm', { endsAt, body }) },
+  /** Swift의 빈 값은 undefined로 온다. */
+  async renewal(on) { return (await ask('renewal', { on }) as number | undefined) ?? null },
   async share(png) { await ask('share', { png }) },
   async savePhoto(png) { return await ask('savePhoto', { png }) as 'saved' | 'denied' },
   async openSettings() { await ask('openSettings') },
-  async startWatch() { await ask('startWatch') },
+  async startWatch(kind) { await ask('startWatch', { kind }) },
   async sendWatch(text) { await ask('sendWatch', { text }) },
   onWatch(receive, status) {
     Object.assign(window, {

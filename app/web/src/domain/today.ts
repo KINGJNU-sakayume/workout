@@ -75,13 +75,3 @@ export function restView(state: AppState, records: RecordFile[], today: string):
   const day = index === 0 ? '내일' : `${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}요일`
   return { last, next: { title: `${day}은 ${planName(state, plan)}`, plan } }
 }
-
-/** 러닝 날. 마치기 전에도 뒤에도 러닝 다음에 할 것을 보여준다. */
-export function runView(state: AppState, records: RecordFile[], today: string): RestView {
-  const last = lastDays(state, records, today)
-  // 마쳤으면 차례가 이미 넘어가 있다. 내일부터 센다.
-  const done = records.some((r) => r.date === today && r.kind === 'run')
-  const from = done ? new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10) : today
-  const next = planDays(state.schedule, from, 15).slice(done ? 0 : 1).find((d) => d.plan.kind !== 'rest')
-  return next ? { last, next: { title: `다음은 ${planName(state, next.plan)}`, plan: next.plan } } : { last }
-}

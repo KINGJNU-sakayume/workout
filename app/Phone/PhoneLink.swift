@@ -38,10 +38,11 @@ final class PhoneLink: NSObject {
         sendLatest()
     }
 
-    func startWatch() {
+    /// 러닝 날은 실내 달리기로, 나머지는 근력운동으로 잰다.
+    func startWatch(running: Bool) {
         guard WCSession.isSupported(), WCSession.default.isPaired else { return }
         let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .traditionalStrengthTraining
+        configuration.activityType = running ? .running : .traditionalStrengthTraining
         configuration.locationType = .indoor
         Task {
             // 실패해도 폰만으로 운동할 수 있다. 워치 앱을 직접 열어도 이어진다.

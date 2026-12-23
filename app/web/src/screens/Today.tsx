@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { describe, todayExercises, type TodayExercise } from '../domain/numbers.ts'
-import { choices, planName, restView, runView, todayView, type RestView } from '../domain/today.ts'
+import { runStats, type RunDay, type RunStats } from '../domain/run.ts'
+import { choices, planName, restView, todayView, type RestView } from '../domain/today.ts'
 import type { RecordFile } from '../domain/types.ts'
 import type { Store } from '../store.ts'
 import { Check, useScreen } from '../ui/parts.tsx'
@@ -47,10 +48,8 @@ export function Today({ store, onSummary, onNewRoutine }: Props) {
       <div class="content">
         {plan.kind === 'rest' ? <Lasts store={store} view={restView(state, records, today)} />
           : plan.kind === 'run' ? <>
-            <Lasts store={store} view={runView(state, records, today)} />
-            {done ? (
-              <div class="ran"><span><Check />러닝 했어요</span>{store.cancellableRun && <button onClick={() => store.cancelRun()}>취소</button>}</div>
-            ) : <button class="primary" onClick={() => store.markRunDone()}>러닝 했어요</button>}
+            <Runs stats={runStats(records, today)} today={today} />
+            {!done && <button class="primary" onClick={() => store.startRun()}>운동 시작</button>}
           </> : done ? <>
             <List rows={finished(done)} />
             <button class="primary quiet" onClick={() => onSummary(done)}>오늘 요약 보기</button>
@@ -63,8 +62,35 @@ export function Today({ store, onSummary, onNewRoutine }: Props) {
   )
 }
 
-/** 쉬는 날과 러닝 날의 틀. */
+const RunNumbers = ({ run }: { run: RunDay }) => (
+  <div class="lasts run">
+    <div><div class="num">{run.km.toFixed(1)}<span> km</span></div><div class="small">거리</div></div>
+    <div><div class="num">{run.minutes}<span> 분</span></div><div class="small">시간</div></div>
+    <div><div class="num">{run.pace}</div><div class="small">1km마다</div></div>
+  </div>
+)
+
+/** 러닝 날. 막대는 0에서 시작하고 남는 높이를 모두 쓴다. */
+function Runs({ stats, today }: { stats?: RunStats; today: string }) {
+  if (!stats) return <div class="no-run">아직 러닝 기록이 없어요</div>
+  const { last, month, bars } = stats
+  const longest = Math.max(...bars.map((b) => b.km), 0.1)
+  return <>
+    {last.date === today ? <div class="small ran"><Check />오늘 러닝</div> : <div class="small" style="margin-top: 24px">지난번 러닝</div>}
+    <RunNumbers run={last} />
+    <div class="recent"><span>최근 거리</span><span class="num">이번 달 {month.count}번, {month.km.toFixed(1)} km</span></div>
+    <div class="chart" role="img" aria-label={`최근 러닝 ${bars.length}번의 거리. ${bars.map((b) => `${b.km.toFixed(1)}km`).join(', ')}`}>
+      {bars.map((b) => (
+        <div key={b.date}><span class="num">{b.km.toFixed(1)}</span><i style={{ flexGrow: b.km / longest }} /><i class="air" style={{ flexGrow: 1 - b.km / longest }} /></div>
+      ))}
+    </div>
+    <div class="dates">{bars.map((b) => <span key={b.date} class="num">{Number(b.date.slice(5, 7))}/{Number(b.date.slice(8))}</span>)}</div>
+  </>
+}
+
+/** 쉬는 날. */
 function Lasts({ store: { state, records, today }, view: { last, next } }: { store: Store; view: RestView }) {
+  const run = next?.plan.kind === 'run' && runStats(records, today)?.last
   const columns = last.length > 4 ? Math.ceil(last.length / 2) : last.length
   return <>
     <div class="small" style="margin-top: 24px">마지막으로 한 날</div>
@@ -77,6 +103,7 @@ function Lasts({ store: { state, records, today }, view: { last, next } }: { sto
       ))}
     </div>
     {next && <div class="next">{next.title}</div>}
+    {run && <RunNumbers run={run} />}
     {next?.plan.kind === 'routine' && <List rows={planned(todayExercises(state, next.plan.routineId, records, today).list)} />}
   </>
 }

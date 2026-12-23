@@ -39,3 +39,11 @@ test('그날의 근력운동 기록을 한 순서대로 고른다', () => {
   const run: RecordFile = { ...record, id: 'run', kind: 'run', exercises: [], memos: [] }
   assert.deepEqual(recordsOn([later, run, record, { ...record, date: '2026-12-04' }], '2026-12-03').map((r) => r.id), ['x', 'y'])
 })
+
+test('러닝은 거리, 시간, 1km마다를 쓰고, 예전에 숫자 없이 적은 것은 열지 않는다', () => {
+  const run: RecordFile = { id: 'run', kind: 'run', date: '2026-12-03', startedAt: '2026-12-03T10:00:00Z', endedAt: '2026-12-03T10:40:00Z', gym: '',
+    exercises: [{ exerciseId: 'indoor-run', name: '실내 달리기', load: 'cardio', sets: [{ id: '1', weight: null, reps: 1920, speed: 9.4 }] }], memos: [memo('indoor-run', '가벼웠다')] }
+  assert.deepEqual([historyTitle(run), historyStats(run)], ['12월 3일 러닝', '5.0km, 32분, 1km마다 6:24'])
+  assert.deepEqual(historyRows(run), [{ name: '실내 달리기', numbers: '9.4km/h, 32분', memos: ['가벼웠다'] }])
+  assert.deepEqual(recordsOn([run, { ...run, id: 'old', exercises: [], memos: [] }, { ...run, id: 'memo', exercises: [] }], '2026-12-03').map((r) => r.id), ['run', 'memo'])
+})

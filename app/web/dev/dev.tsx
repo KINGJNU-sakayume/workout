@@ -1,15 +1,16 @@
 // 그림과 비교하는 화면. `npm run build -- --dev` 뒤 dist-dev/index.html#이름 을 연다.
 // 숫자는 모두 그림에 있는 지어낸 숫자다.
+import { withCardio } from '../src/domain/cardio.ts'
 import type { AppState, DoneExercise, Plan, RecordFile } from '../src/domain/types.ts'
 import {
-  addMemo, completeSet, finish, goTo, needsWeight, nextSet, setNumbers, skipRest, start, type Active,
+  addMemo, completeSet, finish, finishCardio, goTo, needsWeight, nextSet, setNumbers, skipRest, start, startCardio, type Active,
 } from '../src/domain/workout.ts'
 import { mount } from '../src/main.tsx'
 import type { Native, WatchNative, WatchStatus } from '../src/native.ts'
 import seedFile from '../src/seed.json'
 
 const [scene, live] = location.hash.slice(1).split(',')
-const seed = seedFile as AppState
+const seed = withCardio(seedFile as AppState)
 const opened = Date.now()
 const at = (clock: string, date = '2026-12-23') => new Date(`${date}T${clock}+09:00`)
 let clock = at('19:12:42')
@@ -64,6 +65,18 @@ function all(): Active {
 }
 const withMemos = (a: Active) => addMemo(goTo(addMemo(goTo(a, 1), pain, newId), 0), '다음엔 18kg로 올려도 될 것 같아요.', newId)
 
+const jog = (date: string, speed: number, minutes: number) => record(date, { kind: 'run', routineId: undefined, routineName: undefined,
+  exercises: [{ exerciseId: 'indoor-run', name: '실내 달리기', load: 'cardio', sets: [{ id: newId(), weight: null, reps: minutes * 60, speed }] }] })
+function withWarmup(first = false): void {
+  const items = lower.items.map((item, i) => ({ ...item, weight: weights[i] }))
+  const cardio = (exerciseId: string, reps: number, more = {}) => ({ exerciseId, sets: 1, reps, weight: null, rest: 0, ...more })
+  state.routines = state.routines.map((r) => (r.id === lower.id ? { ...r, items: [cardio('cycle', 300), ...items, cardio('incline-walk', 1200, first ? {} : { incline: 10, speed: 5 })] } : r))
+  records.push(record('2026-12-17', { routineId: lower.id, routineName: lower.name, exercises: [
+    { exerciseId: 'cycle', name: '사이클', load: 'cardio', sets: [{ id: newId(), weight: null, reps: 300, distance: 2 }] },
+    ...(first ? [] : [{ exerciseId: 'incline-walk', name: '인클라인 걷기', load: 'cardio' as const, sets: [{ id: newId(), weight: null, reps: 1200, incline: 10, speed: 5 }] }]),
+  ] }))
+}
+
 let active: Active | null = null
 let options: Parameters<typeof mount>[3] = {}
 /** 열린 뒤 차례로 누를 버튼의 글이나 이름. */
@@ -75,8 +88,42 @@ const adjusted = () => complete(first(), 7)
 
 switch (scene) {
   case 'rest': state.schedule = { ...state.schedule, overrides: { '2026-12-23': { kind: 'rest' } } }; break
-  case 'run-ask': case 'run-asked':
-    state.schedule = { ...state.schedule, nextSlotId: 'slot-2', countedRecordIds: records.map((r) => r.id) }; break
+  case 'run-today': case 'run-done': case 'run-none': case 'rest-run': case 'cardio-run': case 'run-history': {
+    records.length = 0
+    const runs: [string, number, number][] = [['11-20', 8, 28], ['11-24', 7.6, 30], ['11-28', 8, 30], ['12-02', 8.4, 30], ['12-07', 8, 30], ['12-11', 9, 30], ['12-15', 9.2, 30], ['12-22', 9.4, 32]]
+    if (scene === 'run-done' || scene === 'run-history') runs.push(['12-23', 9.45, 33])
+    if (scene !== 'run-none') for (const [day, speed, minutes] of runs) records.push(jog(`2026-${day}`, speed, minutes))
+    if (scene === 'run-history') records.at(-1)!.memos = [{ id: 'm', exerciseId: 'indoor-run', name: '실내 달리기', afterSet: 1, weight: null, reps: null, text: '마지막 5분은 조금 빨랐다.' }]
+    state.schedule = { ...state.schedule, nextSlotId: 'slot-2', countedRecordIds: records.map((r) => r.id), ...(scene === 'rest-run' && { overrides: { '2026-12-23': { kind: 'rest' } } }) }
+    break
+  }
+  case 'cardio-incline': case 'cardio-first': case 'cardio-going': case 'cardio-going-edit': case 'cardio-order': case 'cardio-distance': case 'cardio-last': case 'cardio-share': case 'cardio-finished': {
+    // 근력운동 앞에 사이클, 뒤에 인클라인 걷기.
+    withWarmup(scene === 'cardio-first')
+    const distance = scene === 'cardio-distance'
+    clock = at('19:12:42')
+    active = begin(lower.id, distance ? 312 : scene === 'cardio-going' ? 3082 : 2890)
+    const [cycle] = active.exercises[0].sets
+    active = finishCardio(startCardio(active, cycle.id, now().getTime() - 312_000), now().getTime() - 12_000)
+    if (distance) break
+    active = { ...active, exercises: active.exercises.map((e, i) => (i === 0 ? { ...e, sets: [{ ...e.sets[0], distance: 2 }] } : e)), current: 1 }
+    active = squats(active)
+    for (const [i, reps] of lastReps.entries()) for (const r of reps) active = complete(active, r, i === 1 && r === 10 ? 35 : undefined)
+    active = skipRest(active)
+    const walk = active.exercises[6].sets[0]
+    if (scene === 'cardio-incline' || scene === 'cardio-first') break
+    active = startCardio(active, walk.id, now().getTime() - 192_000)
+    if (scene === 'cardio-going-edit') presses = ['고치기']
+    if (scene === 'cardio-order') options = { opened: 'order' }
+    if (scene === 'cardio-share') {
+      const record = finish({ ...active, startedAt: new Date(now().getTime() - 74 * 60_000).toISOString() }, now())!
+      record.exercises.at(-1)!.sets[0].reps = 1200
+      options = { summary: record }
+      active = null
+    }
+    if (scene === 'cardio-finished') { records.push(finish(active!, now())!); active = null }
+    break
+  }
   case 'no-weight': case 'no-weight-set': {
     // 첫 운동만 무게가 있고 나머지는 처음 하는 운동이다.
     clock = at('19:08:10')
@@ -142,11 +189,17 @@ const tabs: Record<string, [typeof options, string[]?]> = {
   'exercise-new': [{ page: { at: 'routine', id: lower.id } }, ['운동 추가', '새 운동 만들기']],
   exercises: [{ page: { at: 'exercises' } }, ['하체']],
   'exercise-edit': [{ page: { at: 'exercises' } }, ['하체', '레그 익스텐션']],
+  'cardio-routine': [{ page: { at: 'routine', id: lower.id } }, ['인클라인 걷기10%, 5.0km/h, 20분']],
+  'cardio-add': [{ page: { at: 'routine', id: lower.id } }, ['운동 추가', '유산소', '사이클', '인클라인 걷기']],
+  'cardio-edit': [{ page: { at: 'exercises' } }, ['유산소', '인클라인 걷기']],
   link: [{ page: { at: 'exercises' } }, ['하체', '레그 익스텐션', '영상 링크youtube.com/watch?v=예시']],
   settings: [{ tab: 'settings' }],
 }
+if (scene === 'run-history') options = { tab: 'calendar', page: { at: 'day', date: '2026-12-23' } }
+if (scene === 'cardio-run') presses = ['운동 시작']
 if (tabs[scene]) {
   numbered()
+  if (scene === 'cardio-routine') withWarmup()
   options = tabs[scene][0]
   presses = tabs[scene][1] ?? []
   state.gym = '우리 동네 헬스장'
@@ -179,11 +232,12 @@ const native: Native & WatchNative = {
   async remove() {},
   async setAside() {},
   async askForAlarm() {},
+  async renewal() { return new Date('2026-12-30T19:08:00+09:00').getTime() },
   async setRestAlarm(endsAt, body) { console.log('알림', endsAt, body) },
   async share() {},
   async savePhoto() { return photo },
   async openSettings() {},
-  async startWatch() { console.log('워치 시작') },
+  async startWatch(kind) { console.log('워치 시작', kind) },
   async sendWatch() {},
   onWatch(receive, status) {
     Object.assign(window, { fromWatch: receive })
@@ -198,8 +252,6 @@ void mount(native, now, seed, options).then((store) => {
     if (button) button.click()
     else console.error('누를 버튼이 없음', text)
   }, 100 + i * 450))
-  // 화면이 바뀜을 듣기 시작한 뒤에 누른다.
-  if (scene === 'run-asked') setTimeout(() => store.markRunDone(), 100)
   // 1세트까지 저장된 뒤 2세트가 실패한 모습.
   if (scene === 'save-fail') {
     const a = store.active!

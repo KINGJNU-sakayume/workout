@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { typed, valueOf } from '../domain/keypad.ts'
-import { clock, nextText } from '../domain/text.ts'
-import { needsWeight, repStep, stepWeight, type Active, type ActiveExercise } from '../domain/workout.ts'
-import { unitOf, weightless, type Load, type SetNumbers } from '../domain/types.ts'
+import { beforeDials, beforeFields, DIALS, dialText, dialValue, stepDial, type Dial } from '../domain/cardio.ts'
+import { isWhole, typed, valueOf, type PadKind } from '../domain/keypad.ts'
+import { clock, leftClock, nextText } from '../domain/text.ts'
+import { missingField, needsWeight, repStep, stepWeight, type Active, type ActiveExercise, type Timer } from '../domain/workout.ts'
+import { unitOf, weightless, type Exercise, type Load, type SetNumbers } from '../domain/types.ts'
 
-export type PadKind = 'weight' | 'reps'
-const nameOf = (kind: PadKind, load: Load) => (kind === 'weight' ? '무게' : load === 'time' ? '시간' : '횟수')
-const unit = (kind: PadKind, load: Load) => (kind === 'weight' ? 'kg' : unitOf(load))
+const nameOf = (kind: PadKind, load: Load) => (kind === 'weight' ? '무게' : kind !== 'reps' ? DIALS[kind].name : load === 'time' ? '시간' : '횟수')
+const unit = (kind: PadKind, load: Load) => (kind === 'weight' ? 'kg' : kind !== 'reps' ? DIALS[kind].unit : unitOf(load))
 
 function Value({ kind, load, value, onOpen, onStep }: { kind: PadKind; load: Load; value: number | null; onOpen: () => void; onStep: (by: 1 | -1) => void }) {
   const name = nameOf(kind, load)
@@ -43,21 +43,21 @@ export function WorkPanel({ e, index, onNumbers, onOpen, onComplete }: {
 export function PadPanel({ kind, load, value, onConfirm, onClose }: {
   kind: PadKind; load: Load; value: number | null; onConfirm: (value: number) => void; onClose: () => void
 }) {
-  const [text, setText] = useState(value ? `${value}` : '')
+  const [text, setText] = useState(value || (value === 0 && kind === 'incline') ? `${value}` : '')
   const field = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
     const input = field.current!
     input.focus()
     input.setSelectionRange(input.value.length, input.value.length)
   }, [])
-  const number = valueOf(text)
+  const number = valueOf(text, kind)
   return <>
     <div class="outside" onClick={onClose} />
     <form class="panel work pad" onSubmit={(e) => { e.preventDefault(); if (number !== null) onConfirm(number) }}>
       <label>
         <span class="num typing">
           <span aria-hidden="true">{text}</span>
-          <input ref={field} aria-label={nameOf(kind, load)} inputMode={kind === 'weight' ? 'decimal' : 'numeric'} autocomplete="off" value={text}
+          <input ref={field} aria-label={nameOf(kind, load)} inputMode={isWhole(kind) ? 'numeric' : 'decimal'} autocomplete="off" value={text}
             onInput={(e) => {
               const next = typed(text, e.currentTarget.value, kind)
               e.currentTarget.value = next
@@ -82,6 +82,86 @@ export function RestPanel({ a, now, onChange, onSkip }: { a: Active; now: number
         <button onClick={() => onChange(-10)}>−10초</button>
         <button onClick={() => onChange(10)}>+10초</button>
         <button class="skip" onClick={onSkip}>건너뛰기</button>
+      </div>
+    </div>
+  )
+}
+
+/** 값의 이름, 숫자, −와 +. 셋이면 한 줄에 들어가게 작아진다. */
+function Dials({ exercise, numbers, dials, onNumbers, onOpen }: {
+  exercise: Exercise; numbers: SetNumbers; dials: Dial[]; onNumbers: (n: SetNumbers) => void; onOpen: (kind: Dial) => void
+}) {
+  return (
+    <div class={`dials ${['one', 'two', 'three'][dials.length - 1]}`}>
+      {dials.map((dial) => {
+        const { name, unit } = DIALS[dial]
+        const value = dialValue(numbers, dial)
+        return (
+          <div key={dial}>
+            <div class="name">{name}</div>
+            <button class="dial" aria-label={`${name} ${value === null ? '없음' : `${dialText(dial, value)}${unit}`}, 숫자로 쓰기`} onClick={() => onOpen(dial)}>
+              <span class="num">{dialText(dial, value)}</span><span class="unit"> {unit}</span>
+            </button>
+            <div class="steps">
+              <button aria-label={`${name} 줄이기`} onClick={() => onNumbers(stepDial(exercise, numbers, dial, -1))}>−</button>
+              <button aria-label={`${name} 늘리기`} onClick={() => onNumbers(stepDial(exercise, numbers, dial, 1))}>+</button>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** 유산소를 시작하기 전. 하는 중에 고칠 때(`editing`)는 시간이 없고, 마친 것을 다시 열면 `확인`으로 돌아간다. */
+export function CardioPanel({ e, editing, blocked, onNumbers, onOpen, onStart, onClose }: {
+  e: ActiveExercise; editing?: boolean; blocked: boolean
+  onNumbers: (n: SetNumbers) => void; onOpen: (kind: Dial) => void; onStart: () => void; onClose: () => void
+}) {
+  const [set] = e.sets
+  const missing = missingField(e, set)
+  return (
+    <div class="panel work">
+      <Dials exercise={e.exercise} numbers={set} dials={editing ? beforeFields(e.exercise) : beforeDials(e.exercise)} onNumbers={onNumbers} onOpen={onOpen} />
+      {editing || set.done ? <button class="primary" onClick={onClose}>확인</button>
+        : missing ? <button class="primary" onClick={() => onOpen(missing)}>{DIALS[missing].name} 정하기</button>
+          : <button class="primary" disabled={blocked} onClick={onStart}>시작</button>}
+    </div>
+  )
+}
+
+export function GoingPanel({ e, timer, now, onEdit, onChange, onFinish }: {
+  e: ActiveExercise; timer: Timer; now: number; onEdit: () => void; onChange: (seconds: number) => void; onFinish: () => void
+}) {
+  const left = Math.max(0, timer.endsAt - now)
+  const fields = beforeFields(e.exercise)
+  return (
+    <div class="panel work going">
+      <div class="spent" style={{ width: `${100 - Math.min(100, (left / (timer.endsAt - timer.startedAt)) * 100)}%` }} />
+      <div class="head"><span>남은 시간</span>{fields.length > 0 && <button onClick={onEdit}>고치기</button>}</div>
+      <div>
+        <div class="left num time">{leftClock(Math.ceil(left / 1000))}</div>
+        <div class="then">{fields.map((f) => `${DIALS[f].name} ${dialText(f, dialValue(e.sets[0], f))}${DIALS[f].unit}`).join(', ')}</div>
+      </div>
+      <div class="controls">
+        <button onClick={() => onChange(-60)}>−1분</button>
+        <button onClick={() => onChange(60)}>+1분</button>
+        <button class="skip" onClick={onFinish}>마치기</button>
+      </div>
+    </div>
+  )
+}
+
+/** 끝난 뒤에 묻는 거리. 완료는 이미 저장돼 있다. */
+export function DistancePanel({ exercise, numbers, onNumbers, onOpen, onSkip, onConfirm }: {
+  exercise: Exercise; numbers: SetNumbers; onNumbers: (n: SetNumbers) => void; onOpen: (kind: Dial) => void; onSkip: () => void; onConfirm: () => void
+}) {
+  return (
+    <div class="panel work">
+      <Dials exercise={exercise} numbers={numbers} dials={['distance']} onNumbers={onNumbers} onOpen={onOpen} />
+      <div class="answer">
+        <button class="skip" onClick={onSkip}>건너뛰기</button>
+        <button class="primary" disabled={!numbers.distance} onClick={onConfirm}>확인</button>
       </div>
     </div>
   )

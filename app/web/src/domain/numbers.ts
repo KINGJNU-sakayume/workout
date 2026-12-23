@@ -1,3 +1,4 @@
+import { cardioNumbers, cardioText } from './cardio.ts'
 import { unitOf, weightless, type AppState, type Exercise, type Plan, type RecordFile, type Rule, type SetNumbers } from './types.ts'
 
 export type TodayExercise = { exercise: Exercise; sets: SetNumbers[]; rest: number; rule?: Rule; note?: string }
@@ -16,7 +17,9 @@ export function lastSets(records: RecordFile[], exerciseId: string): SetNumbers[
   for (const record of records) {
     const sets = record.exercises.find((e) => e.exerciseId === exerciseId)?.sets
     const at = Date.parse(record.startedAt)
-    if (sets?.length && (!latest || at > latest.at)) latest = { at, sets: sets.map(({ weight, reps }) => ({ weight, reps })) }
+    if (sets?.length && (!latest || at > latest.at)) latest = { at, sets: sets.map(({ weight, reps, incline, speed, distance }) => ({
+      weight, reps, ...(incline != null && { incline }), ...(speed != null && { speed }), ...(distance != null && { distance }),
+    })) }
   }
   return latest?.sets
 }
@@ -35,6 +38,11 @@ export function todayExercises(
     if (!exercise) continue
     const planned = plan?.exercises.find((e) => e.exerciseId === item.exerciseId)
     const last = lastSets(records, item.exerciseId)
+    if (exercise.load === 'cardio') {
+      const { weight, reps, incline, speed } = item
+      list.push({ exercise, sets: [cardioNumbers(exercise, planned?.sets[0] ?? last?.[0] ?? { weight, reps, incline, speed })], rest: 0, note: planned?.note })
+      continue
+    }
     const numbers = planned?.sets ?? Array.from({ length: item.sets }, (_, i) =>
       last?.[Math.min(i, last.length - 1)] ?? { weight: item.weight, reps: item.reps })
     // 무게가 있던 운동을 맨몸으로 바꿨을 수 있다.
@@ -45,12 +53,14 @@ export function todayExercises(
     const exercise = byId.get(planned.exerciseId)
     const known = plan!.routineExerciseIds.includes(planned.exerciseId) || items.some((i) => i.exerciseId === planned.exerciseId)
     if (!exercise || known) continue
-    list.push({ exercise, sets: planned.sets, rest: planned.rest ?? 90, rule: planned.rule, note: planned.note })
+    if (exercise.load === 'cardio') list.push({ exercise, sets: [cardioNumbers(exercise, planned.sets[0])], rest: 0, note: planned.note })
+    else list.push({ exercise, sets: planned.sets, rest: planned.rest ?? 90, rule: planned.rule, note: planned.note })
   }
   return { planId: plan?.id, list }
 }
 
 export function describe({ exercise, sets }: TodayExercise): string {
+  if (exercise.load === 'cardio') return cardioText(sets[0])
   const { weight, reps } = sets[0]
   const count = `${reps}${unitOf(exercise.load)} ${sets.length}세트`
   return weight === null || weightless(exercise.load) ? count : `${weight} kg, ${count}`

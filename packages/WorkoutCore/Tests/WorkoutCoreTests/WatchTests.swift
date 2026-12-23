@@ -8,13 +8,14 @@ private struct Case: Decodable { let before: WatchWorkout; let event: WatchEvent
 private func brief(_ w: WatchWorkout) -> String {
     let sets = w.exercises.flatMap(\.sets).map { s in "\(s.weight.map(weightText) ?? "-")x\(s.reps)\(s.done ? "+" : "")" }
     let rest = w.rest.map { "\($0.setId) \(Int($0.endsAt)) \($0.total)" } ?? "-"
-    return (["\(w.current)", rest, "\(w.applied.count)"] + sets).joined(separator: ",")
+    let timer = w.timer.map { "\($0.setId) \(Int($0.startedAt)) \(Int($0.endsAt))" } ?? "-"
+    return (["\(w.current)", rest, timer, "\(w.applied.count)"] + sets).joined(separator: ",")
 }
 
 @Test func 폰의_규칙과_워치의_규칙이_같다() throws {
     let file = try #require(Bundle.module.url(forResource: "watch-cases", withExtension: "json"))
     let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: file))
-    #expect(cases.count == 160)
+    #expect(cases.count == 240)
     for (i, c) in cases.enumerated() { #expect(brief(c.before.applying(c.event)) == c.after, "\(i)번째") }
 }
 
@@ -135,4 +136,60 @@ private func folder() -> URL { FileManager.default.temporaryDirectory.appending(
     try DocumentStore(directory: directory).write(Data(#"{"seq":"?"}"#.utf8), to: "watch")
     #expect(try WatchBox(directory: directory).workout == nil)
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).contains("watch.broken"))
+}
+
+// 유산소
+
+private func cardio(incline: Double? = 10, reps: Int = 1200) -> WatchWorkout {
+    WatchWorkout(
+        head: .init(id: "w1", planId: nil, routineId: "r", routineName: "이름", date: "2026-12-24", startedAt: "2026-12-24T10:00:00.000Z", gym: ""),
+        exercises: [
+            .init(id: "walk", name: "걷기", load: .cardio, step: 0, rest: 0, rule: nil, fields: ["incline", "speed"],
+                  sets: [.init(id: "s1", weight: nil, reps: reps, done: false, incline: incline, speed: 5)]),
+            .init(id: "cycle", name: "사이클", load: .cardio, step: 0, rest: 0, rule: nil, fields: ["distance"],
+                  sets: [.init(id: "s2", weight: nil, reps: 300, done: false)]),
+        ],
+        current: 0, rest: nil, applied: []
+    )
+}
+
+@Test func 유산소를_시작하고_늘리고_시간이_지난_뒤_마치면_계획한_시간만큼_적는다() throws {
+    var box = try WatchBox(directory: folder())
+    box.receive(snapshot(1, cardio()))
+    #expect(box.workout?.now?.cardioText == "10%, 5.0km/h")
+    try box.startCardio(now: now)
+    #expect(box.workout?.timer?.end == now.addingTimeInterval(1200))
+    try box.extendCardio(by: 60, now: now.addingTimeInterval(30))
+    #expect(box.workout?.timer?.end == now.addingTimeInterval(1260))
+    try box.finishCardio(now: now.addingTimeInterval(5000))
+    let event = try #require(box.outgoing[0].events.last)
+    #expect(event.type == .complete && event.reps == 1260 && event.incline == 10 && event.speed == 5)
+    #expect(event.at == now.addingTimeInterval(1260).timeIntervalSince1970 * 1000)
+    #expect(box.workout?.timer == nil && box.workout?.rest == nil && box.workout?.now?.exercise.id == "cycle")
+}
+
+@Test func 유산소를_일찍_끝내면_한_시간만큼_적고_나서_운동을_끝낸다() throws {
+    var box = try WatchBox(directory: folder())
+    box.receive(snapshot(1, cardio()))
+    try box.startCardio(now: now)
+    try box.end(now: now.addingTimeInterval(720))
+    #expect(box.outgoing[0].events.map(\.type) == [.timer, .complete, .end])
+    #expect(box.outgoing[0].events[1].reps == 720)
+}
+
+@Test func 경사나_속도가_비어_있으면_워치에서_시작할_수_없다() throws {
+    var box = try WatchBox(directory: folder())
+    box.receive(snapshot(1, cardio(incline: nil)))
+    #expect(box.workout?.now?.needsPhone == true)
+    try box.startCardio(now: now)
+    try box.complete(now: now)
+    #expect(box.outgoing.isEmpty)
+}
+
+@Test func 하던_유산소는_워치_앱이_꺼져도_이어진다() throws {
+    let directory = folder()
+    var box = try WatchBox(directory: directory)
+    box.receive(snapshot(1, cardio()))
+    try box.startCardio(now: now)
+    #expect(try WatchBox(directory: directory).workout?.timer?.setId == "s1")
 }

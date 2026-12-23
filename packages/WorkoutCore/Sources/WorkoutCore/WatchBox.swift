@@ -61,7 +61,7 @@ public struct WatchBox: Sendable {
     }
 
     public mutating func complete(now: Date) throws {
-        guard let at = workout?.now, !at.needsWeight else { return }
+        guard let at = workout?.now, !at.needsWeight, at.exercise.load != .cardio else { return }
         try add(.complete, now) {
             $0.setId = at.set.id
             $0.weight = at.set.weight
@@ -98,8 +98,42 @@ public struct WatchBox: Sendable {
         }
     }
 
+    /// 경사와 속도가 정해진 지금의 유산소를 시작한다.
+    public mutating func startCardio(now: Date) throws {
+        guard let at = workout?.now, at.exercise.load == .cardio, !at.needsPhone, workout?.timer == nil else { return }
+        try add(.timer, now) {
+            $0.setId = at.set.id
+            $0.endsAt = $0.at + Double(at.set.reps) * 1000
+        }
+    }
+
+    public mutating func extendCardio(by seconds: Double, now: Date) throws {
+        guard let timer = workout?.timer, timer.end > now else { return }
+        try add(.timer, now) {
+            $0.setId = timer.setId
+            $0.endsAt = min(timer.startedAt + 99 * 60_000, timer.endsAt + seconds * 1000)
+        }
+    }
+
+    /// 지금까지 한 시간만큼 마친 것으로 적는다. 끝나는 시각이 지났으면 그때 끝난 것이다.
+    public mutating func finishCardio(now: Date) throws {
+        guard let timer = workout?.timer, let at = workout?.going else { return }
+        let end = min(now, timer.end)
+        try add(.complete, end) {
+            $0.setId = timer.setId
+            $0.reps = wholeMinutes(($0.at - timer.startedAt) / 1000)
+            $0.incline = at.set.incline
+            $0.speed = at.set.speed
+            $0.exerciseId = at.exercise.id
+            $0.name = at.exercise.name
+            $0.load = at.exercise.load
+        }
+    }
+
+    /// 하던 유산소가 있으면 한 시간만큼 먼저 적는다.
     public mutating func end(now: Date) throws {
         guard workout != nil else { return }
+        try finishCardio(now: now)
         try add(.end, now) { _ in }
     }
 

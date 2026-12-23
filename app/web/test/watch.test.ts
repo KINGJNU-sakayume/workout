@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { AppState } from '../src/domain/types.ts'
-import { completeSet, goTo, setNumbers, start, uncheckSet, type Active } from '../src/domain/workout.ts'
-import { applyWatch, idleOf, workoutForWatch, type WatchBatch, type WatchEvent } from '../src/domain/watch.ts'
+import { CARDIO, withCardio } from '../src/domain/cardio.ts'
+import { completeSet, finishCardio, goTo, setNumbers, settleCardio, start, startCardio, uncheckSet, type Active } from '../src/domain/workout.ts'
+import { addToRecord, applyWatch, idleOf, recordOf, workoutForWatch, type WatchBatch, type WatchEvent } from '../src/domain/watch.ts'
 import type { Native, WatchStatus } from '../src/native.ts'
 import { Store } from '../src/store.ts'
 import { WatchLink } from '../src/watch.ts'
@@ -18,6 +19,7 @@ class FakePhone implements Native {
   broken = false
   sent: { workout: ReturnType<typeof workoutForWatch> | null; acked: string[]; seq: number; idle: { title: string; note: string } }[] = []
   started = 0
+  kinds: string[] = []
   alarms: (number | null)[] = []
   receive: (batches: WatchBatch[]) => Promise<void> = async () => {}
   status: (s: WatchStatus) => void = () => {}
@@ -26,11 +28,12 @@ class FakePhone implements Native {
   async remove(name: string) { await null; if (this.broken) throw new Error('자리가 없음'); delete this.files[name] }
   async setAside() {}
   async askForAlarm() {}
+  async renewal() { return null }
   async setRestAlarm(endsAt: number | null) { this.alarms.push(endsAt) }
   async share() {}
   async savePhoto() { return 'saved' as const }
   async openSettings() {}
-  async startWatch() { this.started++ }
+  async startWatch(kind: string) { this.started++; this.kinds.push(kind) }
   async sendWatch(text: string) { this.sent.push(JSON.parse(text)) }
   onWatch(receive: (batches: WatchBatch[]) => Promise<void>, status: (s: WatchStatus) => void) { this.receive = receive; this.status = status }
 }
@@ -233,7 +236,7 @@ test('운동 중이 아니면 오늘 할 것을 알려 준다', () => {
   const state = (plan: AppState['schedule']['overrides'][string]): AppState => ({ ...seed, schedule: { ...seed.schedule, overrides: { [today]: plan } } })
   assert.deepEqual(idleOf(state({ kind: 'routine', routineId: routine.id }), [], today), { date: today, title: `오늘은 ${routine.name}`, note: '폰에서 시작하세요' })
   assert.deepEqual(idleOf(state({ kind: 'rest' }), [], today), { date: today, title: '오늘은 휴식', note: '' })
-  assert.deepEqual(idleOf(state({ kind: 'run' }), [], today), { date: today, title: '오늘은 러닝', note: '' })
+  assert.deepEqual(idleOf(state({ kind: 'run' }), [], today), { date: today, title: '오늘은 러닝', note: '폰에서 시작하세요' })
   assert.deepEqual(idleOf({ ...seed, routines: [] }, [], today), { date: today, title: '', note: '폰에서 시작하세요' })
 })
 
@@ -325,7 +328,7 @@ test('끊기고 꺼지고 저장에 실패해도 두 기기에서 한 체크가 
 
 /** Swift 시험이 같은 모양으로 만들어 비교한다. */
 const brief = (v: View) => [
-  v.current, v.rest ? `${v.rest.setId} ${v.rest.endsAt} ${v.rest.total}` : '-', v.applied.length,
+  v.current, v.rest ? `${v.rest.setId} ${v.rest.endsAt} ${v.rest.total}` : '-', v.timer ? `${v.timer.setId} ${v.timer.startedAt} ${v.timer.endsAt}` : '-', v.applied.length,
   ...v.exercises.flatMap((e) => e.sets.map((s) => `${s.weight ?? '-'}x${s.reps}${s.done ? '+' : ''}`)),
 ].join(',')
 
@@ -333,13 +336,16 @@ test('워치의 Swift 규칙과 맞춰 볼 자료가 지금 규칙과 같다', (
   const random = dice(7)
   const pick = <X,>(list: X[]) => list[Math.floor(random() * list.length)]
   const cases: { before: View; event: WatchEvent; after: string }[] = []
-  for (let g = 0; g < 8; g++) {
+  for (let g = 0; g < 12; g++) {
     let n = 0
     const loads = ['weight', 'assist', 'bodyweight', 'time'] as const
     const state: AppState = {
       ...seed, usedPlanIds: [],
-      exercises: loads.map((load, i) => ({ id: `x${i}`, name: `운동 ${i}`, part: '등', load, step: 2.5 })),
-      routines: [{ id: 'r', name: '이름', items: loads.map((load, i) => ({ exerciseId: `x${i}`, sets: 3, reps: 10, rest: 60 + i * 10, weight: load === 'weight' && g % 3 === 0 ? null : 30 })) }],
+      exercises: [...CARDIO, ...loads.map((load, i) => ({ id: `x${i}`, name: `운동 ${i}`, part: '등', load, step: 2.5 }))],
+      routines: [{ id: 'r', name: '이름', items: loads.map((load, i) => ({ exerciseId: `x${i}`, sets: 3, reps: 10, rest: 60 + i * 10, weight: load === 'weight' && g % 3 === 0 ? null : 30 })) }].map((r) => (g < 8 ? r : {
+        ...r, items: [{ exerciseId: 'cycle', sets: 1, reps: 300, weight: null, rest: 0 }, ...r.items.slice(0, 2),
+          { exerciseId: 'incline-walk', sets: 1, reps: 600, weight: null, rest: 0, ...(g % 2 && { incline: 10, speed: 5 }) }],
+      })),
       plans: g % 2 ? [{ id: 'p', routineId: 'r', approvedAt: '2026-12-01T00:00:00Z', routineExerciseIds: loads.map((_, i) => `x${i}`),
         exercises: loads.map((load, i) => ({ exerciseId: `x${i}`, rule: { set: 2, below: 8, weight: load === 'assist' ? 35 : 25, reps: 7 },
           sets: Array(3).fill({ weight: 30, reps: 10 }) })) }] : [],
@@ -353,8 +359,10 @@ test('워치의 Swift 규칙과 맞춰 볼 자료가 지금 규칙과 같다', (
       const s = (random() < 0.85 && e.sets.find((x) => !x.done)) || pick(e.sets)
       const id = random() < 0.05 && a.watchEvents ? pick(a.watchEvents) : `g${g}-e${i}`
       const weight = s.weight === null ? (e.exercise.load === 'weight' ? 20 : null) : pick([s.weight, s.weight + 2.5])
-      const event: WatchEvent = random() < 0.2 ? { id, type: 'rest', at, setId: a.rest?.setId ?? s.id, endsAt: pick([at, at + 10_000]) }
-        : { id, type: random() < 0.25 ? 'numbers' : 'complete', at, setId: s.id, weight, reps: pick([s.reps, 6, 0, 12]) }
+      const cardio = e.exercise.load === 'cardio'
+      const event: WatchEvent = cardio && random() < 0.6 ? { id, type: 'timer', at, setId: s.id, endsAt: a.timer?.setId === s.id ? a.timer.endsAt + 60_000 : at + s.reps * 1000 }
+        : random() < 0.2 ? { id, type: 'rest', at, setId: a.rest?.setId ?? s.id, endsAt: pick([at, at + 10_000]) }
+        : { id, type: random() < 0.25 ? 'numbers' : 'complete', at, setId: s.id, weight, reps: cardio ? pick([s.reps, 60, 725]) : pick([s.reps, 6, 0, 12]) }
       const next = applyWatch(a, event)
       cases.push({ before: workoutForWatch(a), event, after: brief(workoutForWatch(next)) })
       a = next
@@ -364,4 +372,82 @@ test('워치의 Swift 규칙과 맞춰 볼 자료가 지금 규칙과 같다', (
   const text = `[\n${cases.map((c) => JSON.stringify(c)).join(',\n')}\n]\n`
   if (process.env.WRITE_CASES) writeFileSync(file, text)
   assert.ok(readFileSync(file, 'utf8') === text, '규칙이 바뀌었다. WRITE_CASES=1 npm test 뒤 swift test를 돌린다')
+})
+
+// 유산소
+
+const withWalk: AppState = withCardio({ ...seed, routines: [{ id: 'r', name: '이름', items: [
+  { exerciseId: 'cycle', sets: 1, reps: 300, weight: null, rest: 0 }, { exerciseId: 'incline-walk', sets: 1, reps: 1200, weight: null, rest: 0, incline: 10, speed: 5 },
+] }] })
+const walking = () => start(withWalk, 'r', [], clock, () => `s${++count}`)
+const timer = (a: Active, exercise: number, endsAt: number, at = T()): WatchEvent => ({ id: `e${++count}`, type: 'timer', at, setId: a.exercises[exercise].sets[0].id, endsAt })
+
+test('워치에서 시작한 유산소는 누른 시각부터 흐르고, 늘리면 끝나는 시각만 바뀐다', () => {
+  const a = walking()
+  const going = applyWatch(a, timer(a, 0, T() + 300_000))
+  assert.deepEqual(going.timer, { setId: a.exercises[0].sets[0].id, startedAt: T(), endsAt: T() + 300_000 })
+  const longer = applyWatch(going, timer(a, 0, T() + 360_000, T() + 60_000))
+  assert.deepEqual([longer.timer!.startedAt, longer.timer!.endsAt, longer.exercises[0].sets[0].reps], [T(), T() + 360_000, 360])
+  // 다른 유산소는 끝날 때까지 시작할 수 없다.
+  assert.equal(applyWatch(going, timer(a, 1, T() + 900_000)).timer, going.timer)
+})
+
+test('폰과 워치가 함께 끝내도 한 번만 마치고, 폰이 저장한 시간을 따른다', () => {
+  let a = walking()
+  a = startCardio(goTo(a, 1), a.exercises[1].sets[0].id, T())
+  const phone = settleCardio(a, T() + 1_200_000)
+  const both = applyWatch(phone, done(a, 1, 0, { at: T() + 1_201_000, reps: 1260, weight: null }))
+  assert.deepEqual(both.exercises, phone.exercises)
+  const watchFirst = applyWatch(a, done(a, 1, 0, { at: T() + 720_000, reps: 720, weight: null }))
+  assert.deepEqual([watchFirst.timer, watchFirst.exercises[1].sets[0].reps, watchFirst.exercises[1].sets[0].speed, watchFirst.rest], [undefined, 720, 5, undefined])
+  assert.equal(settleCardio(watchFirst, T() + 1_200_000), watchFirst)
+})
+
+test('폰이 끝낸 뒤 워치의 유산소가 늦게 오면 경사와 속도까지 기록에 넣는다', () => {
+  const a = walking()
+  const event = done(a, 1, 0, { weight: null, reps: 1200, incline: 10, speed: 5 })
+  const record = addToRecord(recordOf(headOf(a)), event)
+  assert.deepEqual(record.exercises[0].sets, [{ id: event.setId, weight: null, reps: 1200, incline: 10, speed: 5 }])
+  assert.equal(addToRecord(record, event), record)
+})
+
+test('러닝 날의 기록은 워치에서 늦게 와도 러닝이다. 시작만 하고 끝내지 않았으면 기록을 만들지 않는다', async () => {
+  const { phone, store } = await working()
+  await store.finishWorkout()
+  store.startRun()
+  const a = store.active!
+  assert.equal(headOf(a).kind, 'run')
+  await store.finishWorkout()
+  assert.equal(store.active, null)
+  await phone.receive([{ workout: headOf(a), events: [timer(a, 0, T() + 60_000)] }])
+  assert.equal(store.records.length, 0)
+  await phone.receive([{ workout: headOf(a), events: [done(a, 0, 0, { weight: null, reps: 60, speed: 8 })] }])
+  assert.deepEqual(store.records.map((r) => [r.kind, r.exercises[0].sets[0].speed]), [['run', 8]])
+})
+
+test('유산소가 끝나는 것은 쉬는 시간 알림을 꺼도 폰이 알리고, 막 울린 알림은 지우지 않는다', async () => {
+  const { phone, store } = await working()
+  await store.finishWorkout()
+  store.edit((s) => ({ ...s, restAlarm: false }))
+  store.startRun()
+  assert.equal(phone.kinds.at(-1), 'run')
+  const { id } = store.active!.exercises[0].sets[0]
+  store.updateActive(startCardio(setNumbers(store.active!, id, { weight: null, reps: 60, speed: 8 }), id, T()))
+  assert.equal(last(phone.alarms), T() + 60_000)
+  const count = phone.alarms.length
+  clock = new Date(T() + 60_100)
+  store.settleTimer()
+  assert.equal(store.active!.exercises[0].sets[0].done, true)
+  assert.equal(phone.alarms.length, count)
+})
+
+test('일찍 마치면 예약한 알림을 지운다', async () => {
+  const { phone, store } = await working()
+  await store.finishWorkout()
+  store.startRun()
+  const { id } = store.active!.exercises[0].sets[0]
+  store.updateActive(startCardio(setNumbers(store.active!, id, { weight: null, reps: 60, speed: 8 }), id, T()))
+  clock = new Date(T() + 58_000)
+  store.updateActive(finishCardio(store.active!, T()))
+  assert.equal(last(phone.alarms), null)
 })

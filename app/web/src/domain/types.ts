@@ -1,15 +1,24 @@
 import type { Schedule } from '../../../../packages/schedule/src/schedule.ts'
 
 /** 도와주는 무게(assist)는 숫자가 클수록 쉽다. 화면에는 표시하지 않는다. */
-export type Load = 'weight' | 'assist' | 'bodyweight' | 'time'
-/** 무게 칸이 없는 운동. 시간으로 하는 운동은 횟수 자리에 초를 담는다. */
-export const weightless = (load: Load) => load === 'bodyweight' || load === 'time'
+export type Load = 'weight' | 'assist' | 'bodyweight' | 'time' | 'cardio'
+/** 무게 칸이 없는 운동. 시간으로 하는 운동과 유산소는 횟수 자리에 초를 담는다. */
+export const weightless = (load: Load) => load === 'bodyweight' || load === 'time' || load === 'cardio'
 export const unitOf = (load: Load) => (load === 'time' ? '초' : '회')
-export type Exercise = { id: string; name: string; part: string; load: Load; step: number; video?: string }
-export type RoutineItem = { exerciseId: string; sets: number; reps: number; weight: number | null; rest: number }
+/** 유산소가 시간 말고 더 쓰는 값. 거리는 끝난 뒤에 적는다. */
+export type CardioField = 'incline' | 'speed' | 'distance'
+export type Exercise = {
+  id: string; name: string; part: string; load: Load; step: number; video?: string
+  /** 유산소에만 있다. */
+  fields?: CardioField[]
+  /** 처음 시간과, 빈 값에서 −, +를 누를 때 시작하는 값. */
+  start?: { reps: number; incline?: number; speed?: number }
+}
+export type RoutineItem = { exerciseId: string; sets: number; reps: number; weight: number | null; rest: number; incline?: number | null; speed?: number | null }
 export type Routine = { id: string; name: string; items: RoutineItem[] }
 
-export type SetNumbers = { weight: number | null; reps: number }
+/** 경사(%), 속도(km/h), 거리(km)는 유산소에만 있다. 거리가 null이면 적지 않고 건너뛴 것이다. */
+export type SetNumbers = { weight: number | null; reps: number; incline?: number | null; speed?: number | null; distance?: number | null }
 /** `set`번째 세트에서 `below`회 미만이면 남은 세트를 이 무게와 횟수로 바꾼다. */
 export type Rule = { set: number; below: number; weight: number; reps: number }
 export type PlanExercise = { exerciseId: string; sets: SetNumbers[]; rest?: number; rule?: Rule; note?: string }
@@ -38,17 +47,12 @@ export type RecordFile = {
   gym: string
   exercises: DoneExercise[]
   memos: Memo[]
-  /** `러닝 했어요`로 적은 기록에만 있다. 누르기 전의 다음 차례이고, 취소하면 여기로 돌아간다. */
-  turnBefore?: string | null
-  turnFromBefore?: string
-  /** 건강 앱에서 가져온 러닝. */
-  imported?: true
   /** 이미 넣은 워치의 체크. */
   watchEvents?: string[]
 }
 
-/** 하나라도 했을 때만 마친 것이다. 메모만 남긴 날은 차례도 넘기지 않는다. */
-export const isCompleted = (r: RecordFile) => r.kind === 'run' || r.exercises.length > 0
+/** 하나라도 했을 때만 마친 것이다. 메모만 남긴 날은 차례도 넘기지 않는다. 운동도 메모도 없는 러닝은 예전에 `러닝 했어요`로 적은 것이다. */
+export const isCompleted = (r: RecordFile) => r.exercises.length > 0 || (r.kind === 'run' && r.memos.length === 0)
 
 export type AppState = {
   exercises: Exercise[]
@@ -59,4 +63,6 @@ export type AppState = {
   gym: string
   /** 쉬는 시간이 끝나면 알린다. 없으면 켜진 것이다. */
   restAlarm?: boolean
+  /** 앱이 만료되기 전에 알린다. 없으면 켜진 것이다. */
+  renewalAlarm?: boolean
 }

@@ -21,5 +21,5 @@ test('숫자가 아닌 글과 네 자리 수는 들어가지 않고, 모두 지�
 })
 
 test('0이나 빈칸은 확인할 수 없다', () => {
-  assert.deepEqual(['', '0', '0.0', '.', '0.5', '40.', '22.5'].map(valueOf), [null, null, null, null, 0.5, 40, 22.5])
+  assert.deepEqual(['', '0', '0.0', '.', '0.5', '40.', '22.5'].map((text) => valueOf(text)), [null, null, null, null, 0.5, 40, 22.5])
 })

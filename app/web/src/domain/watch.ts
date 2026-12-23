@@ -1,24 +1,27 @@
 // 워치와 주고받는 것. 기준은 폰이고, 워치는 받은 운동에 자기가 한 것을 겹쳐 보여준다.
 // 같은 규칙이 packages/WorkoutCore/Sources/WorkoutCore/WatchWorkout.swift에 있다. 둘이 같은지는 watch-cases.json으로 본다.
 import { todayView } from './today.ts'
-import type { AppState, Load, RecordFile } from './types.ts'
-import { completeSet, isFinished, markDone, nextSet, setNumbers, skipRest, type Active } from './workout.ts'
+import type { AppState, Load, RecordFile, SetNumbers } from './types.ts'
+import { completeSet, doneCardio, isFinished, markDone, nextSet, setNumbers, setTimer, skipRest, type Active } from './workout.ts'
 
 /** 워치에서 한 것 하나. `id`가 같으면 같은 것이다. 시각은 1970년 기준 밀리초다. */
 export type WatchEvent = {
   id: string
-  type: 'complete' | 'numbers' | 'rest' | 'end'
+  /** timer는 유산소를 시작하거나 끝나는 시각을 바꾼 것이다. */
+  type: 'complete' | 'numbers' | 'rest' | 'timer' | 'end'
   at: number
   setId?: string
   weight?: number | null
   reps?: number
+  incline?: number | null
+  speed?: number | null
   endsAt?: number
   exerciseId?: string
   name?: string
   load?: Load
 }
 /** 폰에서 이미 끝낸 운동이어도 기록을 찾거나 새로 만들 수 있게 함께 보낸다. */
-export type WatchHead = Pick<Active, 'id' | 'planId' | 'routineId' | 'routineName' | 'date' | 'startedAt' | 'gym'>
+export type WatchHead = Pick<Active, 'id' | 'planId' | 'kind' | 'routineId' | 'routineName' | 'date' | 'startedAt' | 'gym'>
 export type WatchBatch = { workout: WatchHead; events: WatchEvent[] }
 
 function change(a: Active, e: WatchEvent): Active {
@@ -30,7 +33,13 @@ function change(a: Active, e: WatchEvent): Active {
   const index = a.exercises.findIndex((x) => x.sets.some((s) => s.id === setId))
   const exercise = a.exercises[index]
   const set = exercise?.sets.find((s) => s.id === setId)
-  if (!set || set.done || e.reps === undefined) return a
+  if (!set || set.done) return a
+  if (e.type === 'timer') return e.endsAt === undefined ? a : setTimer(a, setId, e.at, e.endsAt)
+  if (e.reps === undefined) return a
+  if (exercise.exercise.load === 'cardio') {
+    return e.type === 'numbers' ? setNumbers(a, setId, { weight: null, reps: e.reps })
+      : doneCardio(isFinished(a.exercises[a.current]) ? { ...a, current: index } : a, setId, e.reps, e.at)
+  }
   const weight = e.weight ?? null
   const next = weight === set.weight && e.reps === set.reps ? a : setNumbers(a, setId, { weight, reps: e.reps })
   if (e.type === 'numbers') return next
@@ -50,7 +59,9 @@ export function addToRecord(record: RecordFile, e: WatchEvent): RecordFile {
   const next = { ...record, watchEvents: [...(record.watchEvents ?? []), e.id] }
   if (e.type !== 'complete' || !e.setId || !e.exerciseId || e.reps === undefined) return next
   if (record.exercises.some((x) => x.sets.some((s) => s.id === e.setId))) return next
-  const set = { id: e.setId, weight: e.weight ?? null, reps: e.reps }
+  const set: SetNumbers & { id: string } = {
+    id: e.setId, weight: e.weight ?? null, reps: e.reps, ...(e.incline != null && { incline: e.incline }), ...(e.speed != null && { speed: e.speed }),
+  }
   const known = record.exercises.some((x) => x.exerciseId === e.exerciseId)
   return {
     ...next,
@@ -60,20 +71,23 @@ export function addToRecord(record: RecordFile, e: WatchEvent): RecordFile {
   }
 }
 
-export function recordOf({ planId: _, ...head }: WatchHead): RecordFile {
-  return { ...head, kind: 'routine', endedAt: head.startedAt, exercises: [], memos: [] }
+export function recordOf({ planId: _, kind, routineId, routineName, ...head }: WatchHead): RecordFile {
+  if (kind === 'run') return { ...head, kind, endedAt: head.startedAt, exercises: [], memos: [] }
+  return { routineId, routineName, ...head, kind: 'routine', endedAt: head.startedAt, exercises: [], memos: [] }
 }
 
 export function workoutForWatch(a: Active) {
-  const { id, planId, routineId, routineName, date, startedAt, gym } = a
+  const { id, planId, kind, routineId, routineName, date, startedAt, gym } = a
   return {
-    head: { id, ...(planId ? { planId } : {}), routineId, routineName, date, startedAt, gym },
+    head: { id, ...(planId ? { planId } : {}), ...(kind ? { kind } : {}), routineId, routineName, date, startedAt, gym },
     exercises: a.exercises.map(({ exercise, sets, rest, rule }) => ({
       id: exercise.id, name: exercise.name, load: exercise.load, step: exercise.step, rest, rule,
-      sets: sets.map((s) => ({ id: s.id, weight: s.weight, reps: s.reps, done: s.done })),
+      ...(exercise.fields ? { fields: exercise.fields } : {}),
+      sets: sets.map((s) => ({ id: s.id, weight: s.weight, reps: s.reps, done: s.done, ...(s.incline != null && { incline: s.incline }), ...(s.speed != null && { speed: s.speed }) })),
     })),
     current: a.current,
     rest: a.rest,
+    timer: a.timer,
     applied: a.watchEvents ?? [],
   }
 }
@@ -83,5 +97,5 @@ export function idleOf(state: AppState, records: RecordFile[], today: string): {
   const start = '폰에서 시작하세요'
   if (state.routines.length === 0) return { date: today, title: '', note: start }
   const { plan, name, done } = todayView(state, records, today)
-  return { date: today, title: `오늘은 ${name}`, note: plan.kind === 'routine' && !done ? start : '' }
+  return { date: today, title: `오늘은 ${name}`, note: plan.kind !== 'rest' && !done ? start : '' }
 }

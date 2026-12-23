@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { changeStep, firstPart, PARTS, putExercise } from '../domain/edit.ts'
+import { CARDIO_PART } from '../domain/cardio.ts'
+import { changeStep, firstPart, PARTS, putExercise, SHELVES } from '../domain/edit.ts'
 import { checkLink, checkName, shortLink } from '../domain/names.ts'
 import { weightless, type AppState, type Exercise, type Load } from '../domain/types.ts'
 import { newId, type Store } from '../store.ts'
@@ -18,10 +19,10 @@ function Shelf({ state, part, onPart, made, onNew, children }: {
   useLayoutEffect(() => { list.current!.scrollTop = made ? list.current!.scrollHeight : 0 }, [part, made])
   return (
     <div class="shelf">
-      <nav aria-label="부위">{PARTS.map((p) => <button key={p} aria-current={p === part ? 'true' : undefined} onClick={() => onPart(p)}>{p}</button>)}</nav>
+      <nav aria-label="부위">{SHELVES.map((p) => <button key={p} aria-current={p === part ? 'true' : undefined} onClick={() => onPart(p)}>{p}</button>)}</nav>
       <div ref={list} class="scroll">
         {state.exercises.filter((e) => e.part === part).map(children)}
-        <button class="new" onClick={onNew}>새 운동 만들기</button>
+        {part !== CARDIO_PART && <button class="new" onClick={onNew}>새 운동 만들기</button>}
       </div>
     </div>
   )
@@ -96,9 +97,10 @@ function Details({ exercise, onChange, onLink }: { exercise: Exercise; onChange:
       <button key={v} type="button" class="pick right" onClick={() => { setOpen(undefined); choose(v) }}>{text}</button>
     ))}
   </>
+  const cardio = exercise.load === 'cardio'
   return <>
-    {row('part', '부위', exercise.part, PARTS.map((p) => [p, p] as const), (part) => onChange({ part }))}
-    {row('load', '무게 종류', exercise.load, LOADS, (load) => onChange({ load }))}
+    {!cardio && row('part', '부위', exercise.part, PARTS.map((p) => [p, p] as const), (part) => onChange({ part }))}
+    {!cardio && row('load', '무게 종류', exercise.load, LOADS, (load) => onChange({ load }))}
     {!weightless(exercise.load) && (
       <div class="detail step">
         <b>무게 간격</b>

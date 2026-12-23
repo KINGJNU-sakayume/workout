@@ -1,6 +1,6 @@
 import HealthKit
 
-/// 심박수와 시간을 재서 건강 앱에 근력운동 한 건으로 저장한다. 재는 동안에는 손목을 내려도 앱이 멈추지 않는다.
+/// 심박수와 시간을 재서 건강 앱에 근력운동이나 실내 달리기 한 건으로 저장한다. 재는 동안에는 손목을 내려도 앱이 멈추지 않는다.
 @MainActor
 final class Recorder: NSObject {
     /// 다른 운동이 시작돼 끝났을 때 부른다.
@@ -12,7 +12,7 @@ final class Recorder: NSObject {
 
     var isRecording: Bool { session != nil }
 
-    func start() async throws {
+    func start(running: Bool) async throws {
         guard session == nil else { return }
         try await store.requestAuthorization(
             toShare: [HKQuantityType.workoutType()],
@@ -20,7 +20,7 @@ final class Recorder: NSObject {
         )
         guard session == nil else { return }
         let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .traditionalStrengthTraining
+        configuration.activityType = running ? .running : .traditionalStrengthTraining
         configuration.locationType = .indoor
         let session = try HKWorkoutSession(healthStore: store, configuration: configuration)
         let builder = adopt(session)

@@ -10,6 +10,7 @@ extension Color {
     static let restYellow = Color(hex: 0xFFC61A)
     static let restTrack = Color(hex: 0x3A3320)
     static let watchBlue = Color(hex: 0x2F62F0)
+    static let blueDeep = Color(hex: 0x163BA3)
     static let watchTile = Color(hex: 0x1B242D)
     static let watchButton = Color(hex: 0x26313C)
     static let watchSubtitle = Color(hex: 0xDCE4EA)

@@ -15,6 +15,6 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
     let model = WatchModel()
 
     func applicationDidBecomeActive() { model.becameActive() }
-    func handle(_ workoutConfiguration: HKWorkoutConfiguration) { model.startedByPhone() }
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) { model.startedByPhone(running: workoutConfiguration.activityType == .running) }
     func handleActiveWorkoutRecovery() { model.recover() }
 }

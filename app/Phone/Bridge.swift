@@ -55,13 +55,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
             alarm.askPermission()
         case "restAlarm":
             alarm.set(endsAt: (body["endsAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }, body: body["body"] as? String ?? "")
+        case "renewal":
+            return RenewalAlarm.set(on: body["on"] as? Bool ?? true).map { $0.timeIntervalSince1970 * 1000 }
         case "share":
             guard let view else { throw BadMessage() }
             Sharing.share(try image(body), from: view)
         case "watchReady":
             PhoneLink.shared.connect(view)
         case "startWatch":
-            PhoneLink.shared.startWatch()
+            PhoneLink.shared.startWatch(running: body["kind"] as? String == "run")
         case "sendWatch":
             guard let text = body["text"] as? String else { throw BadMessage() }
             PhoneLink.shared.send(text)

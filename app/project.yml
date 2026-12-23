@@ -57,7 +57,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSPhotoLibraryAddUsageDescription: 요약 이미지를 사진에 저장해요.
         NSHealthShareUsageDescription: &share 운동 시간과 심박수를 읽어 기록에 보여줘요.
-        NSHealthUpdateUsageDescription: &update 근력운동을 건강 앱에 저장해요.
+        NSHealthUpdateUsageDescription: &update 근력운동과 러닝을 건강 앱에 저장해요.
     entitlements:
       path: Phone/Phone.entitlements
       properties:

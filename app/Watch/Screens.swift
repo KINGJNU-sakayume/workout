@@ -10,8 +10,11 @@ struct RootScreen: View {
         case .lifting, .editing: LiftingScreen(model: model)
         case .resting: RestScreen(model: model)
         case .restOver: RestOverScreen(model: model)
+        case .going: GoingScreen(model: model)
+        case .cardioOver: CardioOverScreen(model: model)
         case .finished:
-            MessageScreen(title: "모두 마쳤어요", note: "오늘 \(model.workout?.head.routineName ?? "") \(model.workout?.doneCount ?? 0)세트",
+            let sets = model.workout?.doneSets ?? 0
+            MessageScreen(title: "모두 마쳤어요", note: "오늘 \(model.workout?.head.routineName ?? "")" + (sets > 0 ? " \(sets)세트" : ""),
                           button: "운동 종료", action: model.end)
         case .interrupted:
             MessageScreen(title: "워치 기록이 끝났어요", note: "다른 운동이 시작됐어요", button: "다시 시작", action: model.restart)
@@ -88,11 +91,12 @@ struct LiftingScreen: View {
             if let now = model.workout?.now {
                 let load = now.exercise.load
                 let weight = model.draft == nil ? now.set.weight : model.draft?.weight
-                WatchHeader(name: now.exercise.name, subtitle: "\(now.index + 1)/\(now.exercise.sets.count)세트", u: u)
+                let cardio = load == .cardio
+                WatchHeader(name: now.exercise.name, subtitle: cardio ? now.cardioText : "\(now.index + 1)/\(now.exercise.sets.count)세트", u: u)
                 Spacer(minLength: 0)
                 HStack(spacing: 8 * u) {
                     if !load.weightless { tile(.weight, weight.map(weightText) ?? "–", "kg", u) }
-                    tile(.reps, "\(model.draft?.reps ?? now.set.reps)", load.unit, u)
+                    tile(.reps, "\(load.shown(model.draft?.reps ?? now.set.reps))", load.unit, u)
                 }
                 Spacer(minLength: 0)
                 if model.draft != nil {
@@ -101,6 +105,12 @@ struct LiftingScreen: View {
                         BigButton(title: "확인", height: 64 * u, fontSize: 18 * u, radius: 28 * u, background: .watchButton, foreground: .white, action: model.confirm)
                         step("+", 1, u).accessibilityLabel("늘리기")
                     }
+                } else if cardio, now.needsPhone {
+                    Text("폰에서 정하세요")
+                        .font(.system(size: 17 * u, weight: .medium))
+                        .frame(height: 64 * u)
+                } else if cardio {
+                    main("시작", u, model.startCardio)
                 } else if now.needsWeight {
                     main("무게 정하기", u) { model.edit(.weight) }
                 } else {
@@ -186,8 +196,69 @@ struct RestScreen: View {
         }
     }
 
-    private func clock(_ seconds: Int) -> String {
-        String(format: "%d:%02d", seconds / 60, seconds % 60)
+}
+
+private func clock(_ seconds: Int) -> String {
+    String(format: "%d:%02d", seconds / 60, seconds % 60)
+}
+
+/// 유산소를 하는 중.
+struct GoingScreen: View {
+    let model: WatchModel
+
+    var body: some View {
+        WatchCanvas { u in
+            if let timer = model.workout?.timer, let at = model.workout?.going {
+                WatchHeader(name: at.exercise.name, subtitle: at.cardioText, u: u)
+                Spacer(minLength: 0)
+                TimelineView(.periodic(from: timer.end.addingTimeInterval(-7200 + 0.02), by: 1)) { context in
+                    VStack(spacing: 10 * u) {
+                        Text(clock(remainingSeconds(until: timer.end, now: context.date)))
+                            .font(number(92 * u))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(height: 84 * u)
+                        Capsule().fill(Color.watchButton)
+                            .overlay(alignment: .leading) {
+                                let left = timer.end.timeIntervalSince(context.date) / max(timer.length, 1)
+                                Rectangle().fill(Color.watchBlue).frame(width: 180 * u * min(1, max(0, left)))
+                            }
+                            .clipShape(.capsule)
+                            .frame(width: 180 * u, height: 6 * u)
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 8 * u) {
+                    BigButton(title: "+1분", height: 52 * u, fontSize: 17 * u, weight: .semibold,
+                              background: .watchButton, foreground: .white, action: model.extendCardio)
+                    BigButton(title: "마치기", height: 52 * u, fontSize: 17 * u,
+                              background: .watchBlue, foreground: .white, action: model.finishCardio)
+                }
+            }
+        }
+    }
+}
+
+struct CardioOverScreen: View {
+    let model: WatchModel
+
+    var body: some View {
+        WatchCanvas(background: .watchBlue, top: 34) { u in
+            if let over = model.cardioOver {
+                Text("\(over.name)\n완료")
+                    .font(.system(size: 28 * u, weight: .bold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .frame(height: 76 * u)
+                Spacer(minLength: 0)
+                amount("\(over.minutes)", "분", size: 58 * u, unitSize: 18 * u)
+                    .frame(height: 60 * u)
+                Spacer(minLength: 0)
+                BigButton(title: "확인", height: 56 * u, fontSize: 19 * u, background: .white, foreground: .blueDeep, action: model.dismissCardioOver)
+            }
+        }
     }
 }
 
@@ -204,7 +275,7 @@ struct RestOverScreen: View {
                 if let now = model.workout?.now {
                     HStack(alignment: .firstTextBaseline, spacing: 12 * u) {
                         if !now.exercise.load.weightless { amount(now.set.weight.map(weightText) ?? "–", "kg", size: 58 * u, unitSize: 20 * u) }
-                        amount("\(now.set.reps)", now.exercise.load.unit, size: 58 * u, unitSize: 18 * u)
+                        amount("\(now.exercise.load.shown(now.set.reps))", now.exercise.load.unit, size: 58 * u, unitSize: 18 * u)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)

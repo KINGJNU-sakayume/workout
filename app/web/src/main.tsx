@@ -27,7 +27,9 @@ export function App({ store, watch, native, now, opened, summary, ...first }: Pr
   const [calendar, setCalendar] = useState<CalendarView>({ month: store.today.slice(0, 7), selected: first.selected })
   const [shown, setShown] = useState<RecordFile | null>(summary ?? null)
   useEffect(() => store.subscribe(() => redraw((n) => n + 1)), [store])
-  useEffect(() => { watch.onEnd = setShown }, [watch])
+  // 러닝은 요약 이미지가 없다. 오늘 화면에 바로 숫자가 나온다.
+  const onEnd = (record: RecordFile | null) => { if (record?.kind === 'run') setTab('today'); else setShown(record) }
+  useEffect(() => { watch.onEnd = onEnd }, [watch])
   // 자정이 지난 뒤 다시 열면 오늘이 바뀐다.
   useEffect(() => {
     const draw = () => redraw((n) => n + 1)
@@ -37,9 +39,29 @@ export function App({ store, watch, native, now, opened, summary, ...first }: Pr
 
   const { active } = store
   const alarm = store.state.restAlarm ?? true
-  useEffect(() => { if (active && alarm) void native.askForAlarm().catch(() => {}) }, [active?.id])
+  // 유산소의 시간이 다 되면 어느 화면을 보고 있든 마친 것으로 적는다.
+  const endsAt = active?.timer?.endsAt
+  useEffect(() => {
+    if (endsAt === undefined) return
+    const settle = () => store.settleTimer()
+    const timer = setTimeout(settle, Math.max(0, endsAt - now().getTime()) + 20)
+    document.addEventListener('visibilitychange', settle)
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', settle) }
+  }, [endsAt])
+  const timing = endsAt !== undefined
+  useEffect(() => { if (active && (alarm || timing)) void native.askForAlarm().catch(() => {}) }, [active?.id, timing])
 
-  if (active) return <Workout store={store} watch={watch} now={now} onEnd={setShown} opened={opened} />
+  // 새로 설치한 뒤 처음 열 때 새 만료 시각으로 다시 예약된다.
+  const renewal = store.state.renewalAlarm ?? true
+  const [expires, setExpires] = useState<number | null>(null)
+  useEffect(() => {
+    void native.renewal(renewal).then((at) => {
+      setExpires(at)
+      if (renewal && at !== null) return native.askForAlarm()
+    }).catch(() => {})
+  }, [renewal])
+
+  if (active) return <Workout store={store} watch={watch} now={now} onEnd={onEnd} opened={opened} />
   if (shown) return <Summary record={shown} past={page?.at === 'day' && shown.date !== store.today} native={native} onClose={() => setShown(null)} />
   const close = () => setPage(null)
   switch (page?.at) {
@@ -60,7 +82,7 @@ export function App({ store, watch, native, now, opened, summary, ...first }: Pr
       {tab === 'today' ? <Today store={store} onSummary={setShown} onNewRoutine={() => setPage({ at: 'new-routine' })} />
         : tab === 'calendar' ? <Calendar store={store} view={calendar} onView={setCalendar} onDay={(date) => setPage({ at: 'day', date })} />
           : tab === 'routines' ? <Routines store={store} onOrder={() => setPage({ at: 'order' })} onRoutine={(id) => setPage({ at: 'routine', id })} onNew={() => setPage({ at: 'new-routine' })} />
-            : <Settings store={store} native={native} onExercises={() => setPage({ at: 'exercises' })} onGym={() => setPage({ at: 'gym' })} />}
+            : <Settings store={store} native={native} expires={expires} onExercises={() => setPage({ at: 'exercises' })} onGym={() => setPage({ at: 'gym' })} />}
       <TabBar tab={tab} onSelect={select} />
     </div>
   )

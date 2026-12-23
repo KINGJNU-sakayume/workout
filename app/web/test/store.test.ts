@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { AppState, RecordFile } from '../src/domain/types.ts'
-import { runView, todayView } from '../src/domain/today.ts'
+import { todayView } from '../src/domain/today.ts'
 import { renameRoutine } from '../src/domain/edit.ts'
-import { completeSet, setNumbers } from '../src/domain/workout.ts'
+import { completeSet, setNumbers, startCardio } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
 import { Store } from '../src/store.ts'
 
@@ -22,6 +22,7 @@ class FakePhone implements Native {
   async setAside(name: string) { this.aside.push(name); delete this.files[name] }
   async askForAlarm() {}
   async setRestAlarm() {}
+  async renewal() { return null }
   async share() {}
   async savePhoto() { return 'saved' as const }
   async openSettings() {}
@@ -42,6 +43,14 @@ function doSet(store: Store): string {
   const { id, weight, reps } = a.exercises[a.current].sets.find((s) => !s.done)!
   store.updateActive(completeSet(setNumbers(a, id, { weight: weight ?? 10, reps }), id, clock.getTime()))
   return id
+}
+/** 실내 달리기를 시작해 `minutes`분 뒤에 마친다. */
+function runFor(store: Store, minutes: number, speed = 9): void {
+  const a = store.active!
+  const { id } = a.exercises[0].sets[0]
+  store.updateActive(startCardio(setNumbers(a, id, { weight: null, reps: minutes * 60, speed }), id, clock.getTime()))
+  clock = new Date(clock.getTime() + minutes * 60_000)
+  store.settleTimer()
 }
 async function finished(store: Store): Promise<RecordFile> {
   const record = await store.finishWorkout()
@@ -182,16 +191,6 @@ test('메모를 저장하는 사이에 마친 세트도 남는다', async () => 
   assert.deepEqual([again.active!.memos.length, again.active!.exercises[0].sets[0].done], [1, true])
 })
 
-test('러닝 했어요는 하루에 한 번만 센다', async () => {
-  const { phone, store } = await working()
-  store.state.schedule.nextSlotId = 'slot-2'
-  store.markRunDone()
-  store.markRunDone()
-  await store.retry()
-  assert.equal(recordNames(phone).length, 1)
-  assert.equal(savedState(phone).schedule.nextSlotId, 'slot-3')
-})
-
 test('바뀌면 화면에 알린다', async () => {
   const { store } = await working()
   let calls = 0
@@ -277,9 +276,11 @@ test('러닝 기록만 쓰고 꺼졌으면 다시 열 때 차례를 넘긴다', 
   store.state.schedule.nextSlotId = 'slot-2'
   store.changeToday({ kind: 'run' })
   await store.retry()
-  phone.allowed = 1
-  store.markRunDone()
+  store.startRun()
+  runFor(store, 30)
   await store.retry()
+  phone.allowed = 1
+  await store.finishWorkout()
   phone.allowed = Infinity
   assert.equal((await open(phone)).state.schedule.nextSlotId, 'slot-3')
 })
@@ -303,103 +304,71 @@ async function runDay(): Promise<{ phone: FakePhone; store: Store }> {
   await store.retry()
   return { phone, store }
 }
-const seen = (store: Store) => structuredClone({
-  schedule: store.state.schedule, records: store.records, view: runView(store.state, store.records, store.today),
-})
-const real = { id: 'health-1', date: '2026-12-24', startedAt: new Date(2026, 11, 24, 7).toISOString(), endedAt: new Date(2026, 11, 24, 7, 30).toISOString() }
 
-test('러닝 했어요 뒤 취소: 차례, 달력에 쓰는 기록, 며칠 전 표시가 모두 누르기 전과 같다', async () => {
+test('러닝 날에 실내 달리기를 마치면 러닝 기록이 남고 차례가 한 번 넘어간다', async () => {
   const { phone, store } = await runDay()
-  const before = seen(store)
-  store.markRunDone()
-  assert.notDeepEqual(seen(store), before)
-  store.cancelRun()
-  assert.deepEqual(seen(store), before)
-  await store.retry()
-  assert.deepEqual(seen(await open(phone)), before)
-})
-
-test('앱을 껐다 켠 뒤에도 러닝을 취소할 수 있다', async () => {
-  const { phone, store } = await runDay()
-  const before = seen(store)
-  store.markRunDone()
-  await store.retry()
-  const again = await open(phone)
-  assert.ok(again.cancellableRun)
-  again.cancelRun()
-  assert.deepEqual(seen(again), before)
-})
-
-test('러닝 뒤에 다른 운동을 시작했거나 날이 바뀌면 취소할 수 없다', async () => {
-  const { store } = await runDay()
-  store.markRunDone()
-  assert.ok(store.cancellableRun)
-  at(25, 0, 5)
-  assert.equal(store.cancellableRun, undefined)
-  at(24, 20)
-  store.startWorkout('routine-2')
-  assert.equal(store.cancellableRun, undefined)
-  doSet(store)
-  await finished(store)
-  assert.equal(store.cancellableRun, undefined)
-  const before = seen(store)
-  store.cancelRun()
-  assert.deepEqual(seen(store), before)
-})
-
-for (const steps of [0, 1, 2]) {
-  test(`러닝 취소를 ${steps}단계까지 하고 꺼져도 기록과 차례가 서로 맞는다`, async () => {
-    const { phone, store } = await runDay()
-    const before = seen(store)
-    store.markRunDone()
-    await store.retry()
-    const marked = seen(store)
-    phone.allowed = steps
-    store.cancelRun()
-    await store.retry()
-    phone.allowed = Infinity
-    assert.deepEqual(seen(await open(phone)), steps < 2 ? marked : before)
-  })
-}
-
-test('러닝 했어요 뒤 진짜 러닝이 들어옴: 오늘 기록 하나, 차례는 한 번만 움직인다', async () => {
-  const { phone, store } = await runDay()
-  store.markRunDone()
-  assert.equal(store.state.schedule.nextSlotId, 'slot-3')
-  store.importRun(real)
-  store.importRun(real)
+  store.startRun()
+  runFor(store, 30)
+  const record = await finished(store)
+  assert.deepEqual([record.kind, record.exercises[0].sets[0].reps, record.exercises[0].sets[0].speed], ['run', 1800, 9])
   await store.retry()
   for (const s of [store, await open(phone)]) {
-    assert.deepEqual(s.records.filter((r) => r.date === real.date).map((r) => r.id), ['health-1'])
     assert.equal(s.state.schedule.nextSlotId, 'slot-3')
-    assert.equal(s.cancellableRun, undefined)
+    assert.equal(todayView(s.state, s.records, s.today).done?.id, record.id)
   }
 })
 
-for (const steps of [0, 1, 2, 3]) {
-  test(`진짜 러닝으로 ${steps}단계까지 바꾸고 꺼져도 다시 가져오면 기록 하나, 차례 한 번이다`, async () => {
-    const { phone, store } = await runDay()
-    store.markRunDone()
-    await store.retry()
-    phone.allowed = steps
-    store.importRun(real)
-    await store.retry()
-    phone.allowed = Infinity
-    const again = await open(phone)
-    again.importRun(real)
-    await again.retry()
-    const last = await open(phone)
-    assert.deepEqual(last.records.filter((r) => r.date === real.date).map((r) => r.id), ['health-1'])
-    assert.equal(last.state.schedule.nextSlotId, 'slot-3')
-  })
-}
+test('메모만 쓰고 끝낸 러닝은 차례를 넘기지 않고 메모는 남는다', async () => {
+  const { phone, store } = await runDay()
+  store.startRun()
+  await store.saveMemo('오늘은 쉴래요')
+  const record = await finished(store)
+  await store.retry()
+  for (const s of [store, await open(phone)]) {
+    assert.equal(s.state.schedule.nextSlotId, 'slot-2')
+    assert.equal(todayView(s.state, s.records, s.today).done, undefined)
+    assert.equal(s.records.find((r) => r.id === record.id)!.memos.length, 1)
+  }
+})
 
-test('러닝 했어요를 누르지 않은 날에 들어온 러닝은 차례를 한 번 움직인다', async () => {
-  const { store } = await runDay()
-  store.importRun(real)
-  store.importRun(real)
-  assert.equal(store.records.length, 2)
-  assert.equal(store.state.schedule.nextSlotId, 'slot-3')
+test('예전에 러닝 했어요로 적은 기록은 마친 것으로 남는다', async () => {
+  const { phone, store } = await runDay()
+  await store.retry()
+  const at = new Date(2026, 11, 24, 7).toISOString()
+  phone.files['records/old'] = JSON.stringify({ id: 'old', kind: 'run', date: '2026-12-24', startedAt: at, endedAt: at, gym: '', exercises: [], memos: [], turnBefore: 'slot-2' })
+  const again = await open(phone)
+  assert.equal(todayView(again.state, again.records, again.today).done?.id, 'old')
+  assert.equal(again.state.schedule.nextSlotId, 'slot-3')
+})
+
+test('하는 중에 앱이 꺼졌다가 끝난 뒤에 열리면 계획한 시간만큼 마친 것으로 저장돼 있다', async () => {
+  const { phone, store } = await runDay()
+  store.startRun()
+  const { id } = store.active!.exercises[0].sets[0]
+  store.updateActive(startCardio(setNumbers(store.active!, id, { weight: null, reps: 1200, speed: 8 }), id, clock.getTime()))
+  await store.retry()
+  const end = clock.getTime() + 20 * 60_000
+  at(24, 19, 10)
+  assert.ok((await open(phone)).active!.timer)
+  at(24, 23)
+  const again = await open(phone)
+  const set = again.active!.exercises[0].sets[0]
+  assert.deepEqual([set.done, set.reps, set.doneAt, again.active!.timer], [true, 1200, end, undefined])
+  await again.retry()
+  assert.equal(JSON.parse(phone.files.active).exercises[0].sets[0].done, true)
+  // 끝내기를 잊었으므로 끝난 시각은 유산소가 끝난 때다.
+  assert.equal(Date.parse((await finished(again)).endedAt), end)
+})
+
+test('쓰던 앱을 열면 유산소 네 가지만 더하고 루틴은 바꾸지 않는다', async () => {
+  at(24, 19)
+  const phone = new FakePhone()
+  phone.files.state = JSON.stringify(seed)
+  const store = await open(phone)
+  assert.deepEqual(store.state.exercises.slice(seed.exercises.length).map((e) => e.name), ['사이클', '인클라인 걷기', '실내 걷기', '실내 달리기'])
+  assert.deepEqual(store.state.routines, seed.routines)
+  await store.retry()
+  assert.equal((await open(phone)).state.exercises.length, seed.exercises.length + 4)
 })
 
 test('고친 것은 바로 저장되고, 바뀐 것이 없으면 쓰지 않는다', async () => {
@@ -449,17 +418,6 @@ test('마친 뒤 휴식을 골라도 기록과 차례는 그대로고, 다시 �
   assert.equal(todayView(again.state, again.records, again.today).done?.id, record.id)
 })
 
-test('쉬기로 한 날에 러닝이 들어오면 러닝을 한 날이 된다', async () => {
-  const { phone, store } = await runDay()
-  store.changeToday({ kind: 'rest' })
-  store.importRun(real)
-  await store.retry()
-  for (const s of [store, await open(phone)]) {
-    assert.equal(todayView(s.state, s.records, s.today).done?.id, 'health-1')
-    assert.equal(s.state.schedule.nextSlotId, 'slot-3')
-  }
-})
-
 // 순서에 넣은 휴식
 
 const restOrder = (phone: FakePhone, change: (s: AppState['schedule']) => AppState['schedule']) => {
@@ -474,7 +432,9 @@ test('차례가 시작된 날이 없는 예전 파일은 마지막 기록의 다
   at(24, 19)
   const phone = new FakePhone()
   const first = await open(phone)
-  first.markRunDone()
+  first.startRun()
+  runFor(first, 30)
+  await finished(first)
   await first.retry()
   restOrder(phone, ({ turnFrom: _, ...s }) => ({ ...s, nextSlotId: 'b' }))
   at(25, 9)
@@ -484,23 +444,5 @@ test('차례가 시작된 날이 없는 예전 파일은 마지막 기록의 다
   await store.retry()
   assert.equal(savedState(phone).schedule.turnFrom, '2026-12-25')
   at(26, 9)
-  assert.equal(todayKind(store), 'routine')
-})
-
-test('쉬고 난 뒤 러닝을 취소해도 지나간 휴식이 돌아오지 않는다', async () => {
-  at(22, 19)
-  const phone = new FakePhone()
-  await (await open(phone)).retry()
-  restOrder(phone, (s) => ({ ...s, nextSlotId: 'b', turnFrom: '2026-12-23' }))
-  at(24, 19)
-  const store = await open(phone)
-  assert.equal(todayKind(store), 'routine')
-  const before = structuredClone(store.state.schedule)
-  store.changeToday({ kind: 'run' })
-  store.markRunDone()
-  store.cancelRun()
-  assert.equal(store.state.schedule.nextSlotId, before.nextSlotId)
-  assert.equal(store.state.schedule.turnFrom, before.turnFrom)
-  store.changeToday({ kind: 'routine', routineId: 'routine-1' })
   assert.equal(todayKind(store), 'routine')
 })

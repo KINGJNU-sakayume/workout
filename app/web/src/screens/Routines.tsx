@@ -1,6 +1,7 @@
 import { Fragment } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { addSlot, moveSlot, passRests, removeSlot, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
+import { beforeDials, DIALS, dialText, dialValue, stepDial } from '../domain/cardio.ts'
 import {
   addExercises, addRoutine, DAYS, moveItem, orderText, removeItem, removeRoutine, renameRoutine, restoreItem, setItem, setWeekday,
 } from '../domain/edit.ts'
@@ -103,7 +104,7 @@ function ByDay({ state, onPick }: { state: AppState; onPick: (day: number, plan:
   </>
 }
 
-const numbersOf = (exercise: Exercise, { weight, reps, sets, rest }: RoutineItem) => describe({ exercise, sets: Array(sets).fill({ weight, reps }), rest }).replace(' kg', 'kg')
+const numbersOf = (exercise: Exercise, { sets, rest, ...numbers }: RoutineItem) => describe({ exercise, sets: Array(sets).fill(numbers), rest }).replace(' kg', 'kg')
 
 type Removed = { item: RoutineItem; index: number; name: string }
 
@@ -170,10 +171,11 @@ export function RoutinePage({ store, id, onClose }: { store: Store; id: string; 
   )
 }
 
-function ItemSheet({ exercise, item: { sets, reps, weight, rest }, onChange, onClose }: {
+function ItemSheet({ exercise, item, onChange, onClose }: {
   exercise: Exercise; item: RoutineItem; onChange: (to: Partial<Omit<RoutineItem, 'exerciseId'>>) => void; onClose: () => void
 }) {
-  const row = (name: string, value: number | null, unit: string, step: (by: 1 | -1) => void) => (
+  const { sets, reps, weight, rest } = item
+  const row = (name: string, value: number | string | null, unit: string, step: (by: 1 | -1) => void) => (
     <div>
       <b>{name}</b>
       <span>
@@ -187,10 +189,15 @@ function ItemSheet({ exercise, item: { sets, reps, weight, rest }, onChange, onC
     <div class="outside" onClick={onClose} />
     <div class="sheet" role="dialog" aria-label={exercise.name}>
       <h2>{exercise.name}</h2>
+      {exercise.load === 'cardio' ? beforeDials(exercise).map((dial) => row(DIALS[dial].name, dialText(dial, dialValue(item, dial)), DIALS[dial].unit, (by) => {
+        const { reps, incline, speed } = stepDial(exercise, item, dial, by)
+        onChange({ reps, incline, speed })
+      })) : <>
       {row('세트', sets, '세트', (by) => onChange({ sets: sets + by }))}
       {row(exercise.load === 'time' ? '시간' : '횟수', reps, unitOf(exercise.load), (by) => onChange({ reps: reps + by * repStep(exercise.load) }))}
       {!weightless(exercise.load) && row('무게', weight, 'kg', (by) => onChange({ weight: stepWeight(weight, by, exercise.step) }))}
       {row('쉬는 시간', rest, '초', (by) => onChange({ rest: rest + by * 10 }))}
+      </>}
       <button class="wide dark" onClick={onClose}>완료</button>
     </div>
   </>

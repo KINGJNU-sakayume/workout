@@ -1,9 +1,11 @@
+import { cardioText } from './cardio.ts'
+import { runNumbers } from './run.ts'
 import { summary } from './summary.ts'
 import { RUN } from './today.ts'
 import { unitOf, type RecordFile } from './types.ts'
 
-/** 열어 볼 것이 있는 기록. 러닝의 거리와 시간은 건강 앱에서 가져온 뒤에 생긴다. */
-export const hasDetail = (r: RecordFile) => r.kind === 'routine'
+/** 열어 볼 것이 있는 기록. 예전에 `러닝 했어요`로 적은 것에는 숫자가 없다. */
+export const hasDetail = (r: RecordFile) => r.kind === 'routine' || r.exercises.length > 0 || r.memos.length > 0
 
 export function recordsOn(records: RecordFile[], date: string): RecordFile[] {
   return records.filter((r) => r.date === date && hasDetail(r)).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
@@ -15,6 +17,10 @@ export function historyTitle(r: RecordFile): string {
 }
 
 export function historyStats(r: RecordFile): string {
+  if (r.kind === 'run') {
+    const run = runNumbers([r])
+    return run ? `${run.km.toFixed(1)}km, ${run.minutes}분, 1km마다 ${run.pace}` : ''
+  }
   const { minutes, sets, volume } = summary(r)
   return [minutes !== null && `${minutes}분`, sets > 0 && `${sets}세트`, volume > 0 && `${volume.toLocaleString('ko-KR')}kg`].filter(Boolean).join(', ')
 }
@@ -25,7 +31,7 @@ export function historyRows(r: RecordFile): { name: string; numbers: string; mem
   const others = new Map(r.memos.filter((m) => !r.exercises.some((e) => e.exerciseId === m.exerciseId)).map((m) => [m.exerciseId, m.name]))
   return [
     ...r.exercises.map((e) => ({
-      name: e.name, numbers: e.sets.map((s) => (s.weight === null ? `${s.reps}${unitOf(e.load)}` : `${s.weight}×${s.reps}`)).join(', '), memos: memosOf(e.exerciseId),
+      name: e.name, numbers: e.sets.map((s) => (e.load === 'cardio' ? cardioText(s) : s.weight === null ? `${s.reps}${unitOf(e.load)}` : `${s.weight}×${s.reps}`)).join(', '), memos: memosOf(e.exerciseId),
     })),
     ...[...others].map(([id, name]) => ({ name, numbers: '', memos: memosOf(id) })),
   ]

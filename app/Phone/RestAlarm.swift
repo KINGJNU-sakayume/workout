@@ -1,6 +1,6 @@
 import UserNotifications
 
-/// 쉬는 시간이 끝날 때 울리는 알림 하나.
+/// 쉬는 시간이나 유산소가 끝날 때 울리는 알림 하나.
 @MainActor
 final class RestAlarm: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
@@ -29,8 +29,10 @@ final class RestAlarm: NSObject, UNUserNotificationCenterDelegate {
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
-    /// 앱을 보고 있으면 화면에 이미 나오므로 소리만 낸다.
+    /// 앱을 보고 있으면 화면에 이미 나오므로 소리만 낸다. 갱신 알림은 화면에 없으므로 배너도 띄운다.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions { .sound }
+    ) async -> UNNotificationPresentationOptions {
+        RenewalAlarm.ids.contains(notification.request.identifier) ? [.banner, .list, .sound] : .sound
+    }
 }

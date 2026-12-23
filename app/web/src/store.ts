@@ -1,10 +1,11 @@
 // 화면이 보는 데이터와 폰에 쓰는 순서. 화면은 바로 바뀌고, 저장은 될 때까지 다시 한다.
 import { addDays, changeDay, complete, type DayPlan } from '../../../packages/schedule/src/schedule.ts'
+import { withCardio } from './domain/cardio.ts'
 import { isCompleted, type AppState, type RecordFile } from './domain/types.ts'
 import { openFrom } from './domain/calendar.ts'
-import { activityOf } from './domain/today.ts'
+import { activityOf, RUN } from './domain/today.ts'
 import { addToRecord, applyWatch, recordOf, type WatchBatch } from './domain/watch.ts'
-import { addMemo, finish, localDate, start, type Active } from './domain/workout.ts'
+import { addMemo, finish, localDate, settleCardio, start, startRun, type Active } from './domain/workout.ts'
 import { isActive, isRecord, isState } from './files.ts'
 import type { Native } from './native.ts'
 
@@ -60,6 +61,7 @@ export class Store {
     // 루틴 파일을 잃으면 지난번에 열었을 때의 것으로 돌린다.
     const state = (files.state ?? files[LAST_STATE] ?? seed) as AppState
     const store = new Store(native, now, state, records, (files.active as Active) ?? null)
+    store.state = withCardio(store.state)
     store.fillTurnFrom()
     if (files.state) store.put(LAST_STATE, store.state)
     if (!files.state || store.state !== state) store.put('state', store.state)
@@ -67,6 +69,7 @@ export class Store {
     // 끝내는 도중에 꺼졌으면 남은 일을 마저 한다.
     const finished = store.active && records.find((r) => r.id === store.active!.id)
     if (finished) store.settle(finished, store.active!.planId)
+    store.settleTimer()
     void store.flush()
     return store
   }
@@ -92,6 +95,17 @@ export class Store {
     if (this.active) return
     const active = start(this.state, routineId, this.records, this.now(), newId)
     if (active.exercises.length > 0) this.updateActive(active)
+  }
+
+  /** 러닝 날. */
+  startRun(): void {
+    const active = !this.active && startRun(this.state, this.records, this.now(), newId, RUN)
+    if (active) this.updateActive(active)
+  }
+
+  /** 유산소의 시간이 다 됐으면 마친 것으로 적는다. 앱이 꺼져 있던 동안 끝났어도 끝난 시각은 맞다. */
+  settleTimer(): void {
+    if (this.active) this.updateActive(settleCardio(this.active, this.now().getTime()))
   }
 
   updateActive(next: Active): void {
@@ -157,7 +171,7 @@ export class Store {
     else {
       const before = this.records.find((r) => r.id === workout.id)
       const after = mine.reduce(addToRecord, before ?? recordOf(workout))
-      if (after !== before && (before || isCompleted(after))) this.replaceRecord(before, after, workout.planId)
+      if (after !== before && (before || after.exercises.length > 0)) this.replaceRecord(before, after, workout.planId)
     }
     await this.flush()
     return this.pending.has('active') || this.pending.has(`records/${workout.id}`) ? [] : mine.map((e) => e.id)
@@ -169,65 +183,6 @@ export class Store {
     if (isCompleted(after) && !(before && isCompleted(before))) {
       this.usePlan(planId)
       this.count(after)
-    }
-    this.changed()
-  }
-
-  markRunDone(): void {
-    const date = this.today
-    if (this.records.some((r) => r.date === date && r.kind === 'run')) return
-    const at = this.now().toISOString()
-    const record: RecordFile = {
-      id: newId(), kind: 'run', date, startedAt: at, endedAt: at, gym: '', exercises: [], memos: [],
-      turnBefore: this.state.schedule.nextSlotId, turnFromBefore: this.state.schedule.turnFrom,
-    }
-    this.records = [...this.records, record]
-    this.put(`records/${record.id}`, record)
-    this.count(record)
-    this.changed()
-  }
-
-  /** 지금 취소할 수 있는 오늘의 `러닝 했어요`. 뒤에 다른 운동을 했으면 차례를 되돌릴 수 없다. */
-  get cancellableRun(): RecordFile | undefined {
-    if (this.active) return
-    const run = this.records.find((r) => r.date === this.today && r.turnBefore !== undefined)
-    const later = run && this.records.some((r) => r !== run && Date.parse(r.startedAt) > Date.parse(run.startedAt))
-    return later ? undefined : run
-  }
-
-  /** 차례를 먼저 쓰고 기록을 지운다. 그 사이에 꺼지면 다시 열 때 남은 기록을 세어 취소하기 전과 같아진다. */
-  cancelRun(): void {
-    const run = this.cancellableRun
-    if (!run) return
-    const { schedule } = this.state
-    const slot = schedule.slots.find((s) => s.id === run.turnBefore)
-    this.state = { ...this.state, schedule: {
-      ...schedule, ...(slot && { nextSlotId: slot.id, turnFrom: run.turnFromBefore ?? schedule.turnFrom }),
-      countedRecordIds: schedule.countedRecordIds.filter((id) => id !== run.id),
-    } }
-    this.records = this.records.filter((r) => r !== run)
-    this.put('state', this.state)
-    this.put(`records/${run.id}`, REMOVED)
-    this.changed()
-  }
-
-  /** 건강 앱의 러닝을 넣는다. 그날 `러닝 했어요`로 적은 것은 이것으로 바꾸고 차례는 다시 움직이지 않는다. */
-  importRun({ id, date, startedAt, endedAt }: Pick<RecordFile, 'id' | 'date' | 'startedAt' | 'endedAt'>): void {
-    const asked = this.records.filter((r) => r.kind === 'run' && r.date === date && !r.imported)
-    if (asked.length === 0 && this.records.some((r) => r.id === id)) return
-    const record: RecordFile = { id, kind: 'run', date, startedAt, endedAt, gym: '', exercises: [], memos: [], imported: true }
-    this.records = [...this.records.filter((r) => r.id !== id && !asked.includes(r)), record]
-    if (asked.length > 0) {
-      // 센 것으로 먼저 적어야 도중에 꺼져도 두 번 세지 않는다.
-      const { schedule } = this.state
-      const countedRecordIds = [...schedule.countedRecordIds.filter((counted) => counted !== id), id]
-      this.state = { ...this.state, schedule: { ...schedule, countedRecordIds } }
-      this.put('state', this.state)
-      this.put(`records/${id}`, record)
-      for (const r of asked) this.put(`records/${r.id}`, REMOVED)
-    } else {
-      this.put(`records/${id}`, record)
-      this.count(record)
     }
     this.changed()
   }

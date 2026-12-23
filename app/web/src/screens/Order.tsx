@@ -11,14 +11,15 @@ export function Order({ a, now, confirming, onSelect, onConfirm, onEnd, onClose 
   useScreen(confirming ? 'end' : 'order')
   const time = useNow(now)
   const sets = a.exercises.flatMap((e) => e.sets)
-  const done = sets.filter((s) => s.done).length
+  // 끝내면 하고 있는 유산소도 한 시간만큼 저장한다.
+  const done = sets.filter((s) => s.done || s.id === a.timer?.setId).length
   return (
     <div class="screen order">
       <div class="body">
         <div class="bar"><button class="text" data-back onClick={onClose}>닫기</button><RestPill a={a} now={time} /></div>
         <h1>오늘 {a.routineName}</h1>
         <div class="rows scroll">
-          {a.exercises.map((e, i) => <Row key={e.exercise.id} e={e} current={i === a.current} onPress={() => onSelect(i)} />)}
+          {a.exercises.map((e, i) => <Row key={e.exercise.id} e={e} going={e.sets.some((s) => s.id === a.timer?.setId)} current={i === a.current} onPress={() => onSelect(i)} />)}
         </div>
         {!confirming && <button class="second quiet" onClick={() => onConfirm(true)}>운동 종료</button>}
       </div>
@@ -36,11 +37,12 @@ export function Order({ a, now, confirming, onSelect, onConfirm, onEnd, onClose 
   )
 }
 
-function Row({ e, current, onPress }: { e: ActiveExercise; current: boolean; onPress: () => void }) {
+function Row({ e, current, going, onPress }: { e: ActiveExercise; current: boolean; going: boolean; onPress: () => void }) {
   const done = e.sets.filter((s) => s.done).length
   const count = <span class="num">{done}/{e.sets.length}</span>
   const [look, state] = isFinished(e) ? ['done', '마침'] as const
     : current ? ['now', <>하는 중 {count}</>] as const
+      : going ? ['partial', '하는 중'] as const
       : done > 0 ? ['partial', <>이어서 하기 {count}</>] as const
         : ['', `${e.sets.length}세트`] as const
   return (

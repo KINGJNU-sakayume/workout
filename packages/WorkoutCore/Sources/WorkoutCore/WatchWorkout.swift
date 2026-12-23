@@ -1,22 +1,27 @@
 import Foundation
 
 public enum Load: String, Codable, Sendable {
-    case weight, assist, bodyweight, time
-    public var weightless: Bool { self == .bodyweight || self == .time }
-    public var unit: String { self == .time ? "초" : "회" }
+    case weight, assist, bodyweight, time, cardio
+    public var weightless: Bool { self == .bodyweight || self == .time || self == .cardio }
+    public var unit: String { self == .time ? "초" : self == .cardio ? "분" : "회" }
     /// −와 +가 한 번에 바꾸는 횟수나 초.
-    public var repStep: Int { self == .time ? 5 : 1 }
+    public var repStep: Int { self == .time ? 5 : self == .cardio ? 60 : 1 }
+    /// 유산소의 시간은 초로 담고 분으로 쓴다.
+    public func shown(_ reps: Int) -> Int { self == .cardio ? reps / 60 : reps }
+    public func clamped(_ reps: Int) -> Int { self == .cardio ? wholeMinutes(Double(reps)) : max(1, reps) }
 }
 
 /// 워치에서 한 것 하나. 시각은 1970년 기준 밀리초다.
 public struct WatchEvent: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case complete, numbers, rest, end }
+    public enum Kind: String, Codable, Sendable { case complete, numbers, rest, timer, end }
     public let id: String
     public let type: Kind
     public let at: Double
     public var setId: String?
     public var weight: Double?
     public var reps: Int?
+    public var incline: Double?
+    public var speed: Double?
     public var endsAt: Double?
     public var exerciseId: String?
     public var name: String?
@@ -28,6 +33,8 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
     public struct Head: Codable, Equatable, Sendable {
         public let id: String
         public let planId: String?
+        /// 러닝 날이면 `run`이다.
+        public var kind: String?
         public let routineId: String
         public let routineName: String
         public let date: String
@@ -40,6 +47,8 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         public var weight: Double?
         public var reps: Int
         public var done: Bool
+        public var incline: Double?
+        public var speed: Double?
     }
     public struct Exercise: Codable, Equatable, Sendable {
         public let id: String
@@ -48,9 +57,16 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         public let step: Double
         public let rest: Int
         public let rule: Rule?
+        /// 유산소가 시간 말고 더 쓰는 값.
+        public var fields: [String]?
         public var sets: [SetEntry]
         public var isFinished: Bool { sets.allSatisfy(\.done) }
         var next: Int? { sets.firstIndex { !$0.done } }
+        /// 끝낸 뒤 폰이 거리를 묻는다.
+        var asksDistance: Bool { fields?.contains("distance") ?? false }
+        func isMissing(_ set: SetEntry) -> Bool {
+            (fields?.contains("incline") ?? false) && set.incline == nil || (fields?.contains("speed") ?? false) && set.speed == nil
+        }
     }
     public struct Rest: Codable, Equatable, Sendable {
         public let setId: String
@@ -58,23 +74,40 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         public let total: Int
         public var end: Date { Date(timeIntervalSince1970: endsAt / 1000) }
     }
+    /// 하고 있는 유산소.
+    public struct Timer: Codable, Equatable, Sendable {
+        public let setId: String
+        public let startedAt: Double
+        public var endsAt: Double
+        public var end: Date { Date(timeIntervalSince1970: endsAt / 1000) }
+        public var length: Double { (endsAt - startedAt) / 1000 }
+    }
     /// 지금 할 세트.
     public struct Now: Equatable, Sendable {
         public let exercise: Exercise
         public let index: Int
         public var set: SetEntry { exercise.sets[index] }
         public var needsWeight: Bool { !exercise.load.weightless && set.weight == nil }
+        /// 경사나 속도를 폰에서 정해야 시작할 수 있다.
+        public var needsPhone: Bool { exercise.isMissing(set) }
+        /// 10%, 5.0km/h
+        public var cardioText: String {
+            [set.incline.map { "\(weightText($0))%" }, set.speed.map { String(format: "%.1fkm/h", $0) }].compactMap { $0 }.joined(separator: ", ")
+        }
     }
 
     public let head: Head
     public var exercises: [Exercise]
     public var current: Int
     public var rest: Rest?
+    public var timer: Timer?
     /// 이미 들어 있는 워치의 체크.
     public var applied: [String]
 
     public var isFinished: Bool { exercises.allSatisfy(\.isFinished) }
     public var doneCount: Int { exercises.reduce(0) { $0 + $1.sets.count(where: \.done) } }
+    /// 유산소를 뺀 세트의 수.
+    public var doneSets: Int { exercises.filter { $0.load != .cardio }.reduce(0) { $0 + $1.sets.count(where: \.done) } }
 
     /// 폰이 마친 운동을 다시 열어 두었으면 끝내지 않은 첫 운동의 것이다.
     public var now: Now? {
@@ -82,6 +115,12 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         guard let exercise = exercises[current].isFinished ? exercises.first(where: { !$0.isFinished }) : exercises[current],
               let index = exercise.next else { return nil }
         return Now(exercise: exercise, index: index)
+    }
+
+    /// 하고 있는 유산소의 운동과 자리.
+    public var going: Now? {
+        guard let timer, let at = find(timer.setId) else { return nil }
+        return Now(exercise: exercises[at.exercise], index: at.set)
     }
 
     /// 쉬고 있는 세트의 운동과 자리.
@@ -94,6 +133,9 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         guard let now else { return "" }
         let continues = now.exercise.sets.contains { $0.id == rest?.setId }
         if now.index > 0, !continues { return "다음 \(now.exercise.name), \(now.index + 1)세트부터" }
+        if now.exercise.load == .cardio {
+            return "다음 " + [now.cardioText, "\(now.set.reps / 60)분"].filter { !$0.isEmpty }.joined(separator: ", ")
+        }
         return "다음 \(now.set.weight.map { "\(weightText($0))kg " } ?? "")\(now.set.reps)\(now.exercise.load.unit)"
     }
 
@@ -111,8 +153,19 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
             if end <= e.at { rest = nil } else { rest?.endsAt = end }
             return
         }
-        guard e.type != .end, let setId = e.setId, let reps = e.reps, let at = find(setId) else { return }
+        guard e.type != .end, let setId = e.setId, let at = find(setId) else { return }
         guard !exercises[at.exercise].sets[at.set].done else { return }
+        if e.type == .timer {
+            if let end = e.endsAt { setTimer(at, now: e.at, endsAt: end) }
+            return
+        }
+        guard let reps = e.reps else { return }
+        if exercises[at.exercise].load == .cardio {
+            if e.type == .complete, exercises[current].isFinished { current = at.exercise }
+            exercises[at.exercise].sets[at.set].reps = wholeMinutes(Double(reps))
+            if e.type == .complete { completeCardio(at) }
+            return
+        }
         let here = at.exercise == current || exercises[current].isFinished
         let isNext = exercises[at.exercise].next == at.set
         let set = exercises[at.exercise].sets[at.set]
@@ -124,6 +177,32 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         } else {
             markDone(at)
         }
+    }
+
+    /// 유산소를 시작하거나 끝나는 시각을 바꾼다. 한 번에 하나만 한다.
+    private mutating func setTimer(_ at: (exercise: Int, set: Int), now: Double, endsAt: Double) {
+        let exercise = exercises[at.exercise]
+        let set = exercise.sets[at.set]
+        guard exercise.load == .cardio else { return }
+        if let timer {
+            guard timer.setId == set.id else { return }
+        } else {
+            guard !exercise.isMissing(set) else { return }
+            rest = nil
+            current = at.exercise
+        }
+        let startedAt = timer?.startedAt ?? now
+        timer = Timer(setId: set.id, startedAt: startedAt, endsAt: endsAt)
+        exercises[at.exercise].sets[at.set].reps = wholeMinutes((endsAt - startedAt) / 1000)
+    }
+
+    /// 쉬는 시간 없이 다음 운동으로 간다. 거리를 묻는 운동이면 폰이 그 자리에 있는다.
+    private mutating func completeCardio(_ at: (exercise: Int, set: Int)) {
+        exercises[at.exercise].sets[at.set].done = true
+        if timer?.setId == exercises[at.exercise].sets[at.set].id { timer = nil }
+        guard at.exercise == current, !exercises[at.exercise].asksDistance else { return }
+        guard let unfinished = exercises.firstIndex(where: { !$0.isFinished }) else { return rest = nil }
+        current = unfinished
     }
 
     private func find(_ setId: String) -> (exercise: Int, set: Int)? {
@@ -177,6 +256,11 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
             exercises[at.exercise].sets[i].reps = rule.reps
         }
     }
+}
+
+/// 초를 1~99분의 초로 맞춘다. 1분이 안 됐으면 1분이다.
+func wholeMinutes(_ seconds: Double) -> Int {
+    Int(min(99, max(1, (seconds / 60).rounded()))) * 60
 }
 
 /// 40, 22.5처럼 필요한 자리까지만 쓴다.

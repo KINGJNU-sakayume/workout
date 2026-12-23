@@ -7,11 +7,12 @@ import { addDays, dayChoices, monthDays } from '../src/domain/calendar.ts'
 import { addExercises, addRoutine, moveItem, putExercise, removeItem, removeRoutine, setItem, setWeekday } from '../src/domain/edit.ts'
 import { historyRows, historyStats } from '../src/domain/history.ts'
 import { describe, todayExercises } from '../src/domain/numbers.ts'
-import { choices, planName, restView, runView, same, todayView } from '../src/domain/today.ts'
+import { runStats } from '../src/domain/run.ts'
+import { choices, planName, restView, same, todayView } from '../src/domain/today.ts'
 import { nextText } from '../src/domain/text.ts'
 import { isCompleted, type AppState } from '../src/domain/types.ts'
 import {
-  changeRest, completeSet, goTo, needsWeight, nextSet, setNumbers, skipRest, uncheckSet, undoAdjustment,
+  changeRest, changeTimer, completeSet, finishCardio, goTo, missingField, needsWeight, nextSet, setDistance, setNumbers, skipRest, startCardio, uncheckSet, undoAdjustment,
 } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
 import { Store } from '../src/store.ts'
@@ -41,6 +42,7 @@ class Disk implements Native {
   async setAside(name: string) { throw new Error(`앱이 쓴 파일을 앱이 읽지 못한다: ${name}`) }
   async askForAlarm() {}
   async setRestAlarm() {}
+  async renewal() { return null }
   async share() {}
   async savePhoto() { return 'saved' as const }
   async openSettings() {}
@@ -66,7 +68,7 @@ async function play(n: number): Promise<void> {
     const options = choices(state, records, today)
     assert.ok(view.plan.kind === 'rest' || options.some((p) => p.kind === 'rest'), '언제나 휴식을 고를 수 있다')
     assert.equal(new Set(options.map((p) => planName(state, p))).size, options.length, '고를 것이 겹치지 않는다')
-    restView(state, records, today); runView(state, records, today)
+    restView(state, records, today); runStats(records, today)
     const days = monthDays(state, records, today, today.slice(0, 7)).flat()
     assert.ok(days.every((d) => !d?.plan || planName(state, d.plan)), '달력의 이름이 비지 않는다')
     if (view.done) assert.ok(days.find((d) => d?.date === today)!.done.length > 0)
@@ -80,10 +82,11 @@ async function play(n: number): Promise<void> {
     for (const r of state.routines) for (const e of todayExercises(state, r.id, records, today).list) describe(e)
     if (active) {
       nextText(active)
+      if (active.timer) assert.ok(active.exercises.some((e) => e.sets.some((s) => s.id === active.timer!.setId && !s.done)), '하는 중인 유산소는 마치지 않은 것이다')
       assert.ok(active.exercises[active.current])
       for (const e of active.exercises) for (const s of e.sets) {
         assert.ok(s.reps >= 1 && Number.isFinite(s.reps))
-        if (s.done) assert.ok(!needsWeight(e, s), '무게 없이 마친 세트는 없다')
+        if (s.done) assert.ok(!needsWeight(e, s) && !missingField(e, s), '무게나 속도 없이 마친 세트는 없다')
       }
     }
   }
@@ -97,7 +100,10 @@ async function play(n: number): Promise<void> {
     check: () => {
       const a = store.active; if (!a) return
       const e = a.exercises[a.current], s = e.sets[nextSet(e)]
-      if (s) store.updateActive(completeSet(needsWeight(e, s) && random() < 0.8 ? setNumbers(a, s.id, { weight: 20, reps: s.reps }) : a, s.id, clock))
+      if (s && e.exercise.load === 'cardio') {
+        const ready = missingField(e, s) && random() < 0.8 ? setNumbers(a, s.id, { weight: null, reps: s.reps, incline: 5, speed: 6 }) : a
+        store.updateActive(a.timer?.setId === s.id ? pick([finishCardio(a, clock), changeTimer(a, pick([-60, 60]), clock)]) : startCardio(ready, s.id, clock))
+      } else if (s) store.updateActive(completeSet(needsWeight(e, s) && random() < 0.8 ? setNumbers(a, s.id, { weight: 20, reps: s.reps }) : a, s.id, clock))
     },
     uncheck: () => { const a = store.active; const s = a?.exercises.flatMap((e) => e.sets).filter((x) => x.done); if (a && s?.length) store.updateActive(uncheckSet(a, pick(s).id)) },
     jump: () => { const a = store.active; if (a) store.updateActive(goTo(a, Math.floor(random() * (a.exercises.length + 1)))) },
@@ -113,16 +119,16 @@ async function play(n: number): Promise<void> {
       const day = monthDays(store.state, store.records, store.today, date.slice(0, 7)).flat().find((d) => d?.date === date)!
       assert.ok(same(day.plan!, plan), '달력에서 고른 것이 그날에 보인다')
     },
-    run: () => { if (!store.active && todayView(store.state, store.records, store.today).plan.kind === 'run') store.markRunDone() },
-    cancel: () => store.cancelRun(),
-    import: () => store.importRun({ id: `health-${++made}`, date: store.today, startedAt: new Date(clock).toISOString(), endedAt: new Date(clock).toISOString() }),
+    run: () => { if (!store.active && todayView(store.state, store.records, store.today).plan.kind === 'run') store.startRun() },
+    settle: () => store.settleTimer(),
+    distance: () => { const a = store.active; const e = a?.exercises[a.current]; if (a && e?.exercise.fields?.includes('distance') && e.sets[0].done) store.updateActive(setDistance(a, e.sets[0].id, pick([null, 1.5]))) },
     edit: () => {
       if (store.active) return
       const id = `new-${++made}`
       const { routines, exercises, schedule } = store.state
       const routine = pick(routines), exercise = pick(exercises)
       store.edit(pick<(s: AppState) => AppState>([
-        (s) => putExercise(s, { ...exercise, load: pick(['weight', 'assist', 'bodyweight', 'time']) }),
+        (s) => (exercise.load === 'cardio' ? s : putExercise(s, { ...exercise, load: pick(['weight', 'assist', 'bodyweight', 'time']) })),
         (s) => ({ ...s, schedule: { ...s.schedule, mode: pick(['cycle', 'weekly']) } }),
         (s) => setWeekday(s, Math.floor(random() * 7), pick(dayChoices(s))),
         (s) => ({ ...s, schedule: addSlot(s.schedule, { id, activity: { kind: 'run' } }) }),
@@ -157,12 +163,11 @@ async function play(n: number): Promise<void> {
         disk.allowed = Infinity
         await store.retry()
         assert.equal(store.unsaved.size, 0)
-        const before = seen()
         const [did, wrote] = [sets(), memos()]
         if (random() < 0.5) {
           // 저장하는 도중에 꺼진다. 이미 저장한 세트와 메모는 남아 있어야 한다.
           disk.allowed = Math.floor(random() * 4)
-          const last = pick(['finish', 'import', 'cancel', 'choose', 'run'])
+          const last = pick(['finish', 'settle', 'choose', 'run'])
           trail.push(`${last} 꺼짐`)
           await Promise.race([steps[last](), store.retry()])
           disk.dead = true
@@ -173,9 +178,13 @@ async function play(n: number): Promise<void> {
           for (const id of did) assert.ok(sets().includes(id), '체크한 세트가 남아 있다')
           for (const id of wrote) assert.ok(memos().includes(id), '저장한 메모가 남아 있다')
         } else {
+          // 하던 유산소의 시간이 지났으면 열 때 마친 것이 된다.
+          store.settleTimer()
+          await store.retry()
+          const settled = seen()
           trail.push('다시 켬')
           store = await open()
-          assert.deepEqual(seen(), before)
+          assert.deepEqual(seen(), settled)
         }
         look()
       }

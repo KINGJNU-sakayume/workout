@@ -8,6 +8,7 @@ const LEFT = 36
 const RIGHT = WIDTH - LEFT
 const TOP = 32
 const GAP = 3
+const CARDIO_LINE = 29
 const korean = (weight: number, size: number) => `${weight} ${size}px Plex`
 const digits = (weight: number, size: number) => `${weight} ${size}px Barlow, Plex`
 
@@ -31,7 +32,7 @@ export async function drawShareImage(record: RecordFile): Promise<string> {
     c.fillText(value, x, middle, max)
     return c.measureText(value).width
   }
-  const { minutes, sets, volume, rows } = summary(record)
+  const { minutes, sets, volume, rows, cardio } = summary(record)
 
   // 머리: 루틴 이름과 날짜
   // 이름이 길면 날짜를 가리지 않게 글자를 줄인다.
@@ -48,10 +49,12 @@ export async function drawShareImage(record: RecordFile): Promise<string> {
   text(`${weekday}요일`, RIGHT, TOP + 76, korean(500, 16), 'right')
 
   // 운동이 많으면 줄 높이와 간격을 줄여 한 장에 담는다.
-  const full = rows.length * 62 + (rows.length - 1) * 9
-  const room = HEIGHT - TOP * 2 - 88 - 75 - 41
-  const k = Math.min(1, room / full)
-  const rowsTop = HEIGHT - TOP - full * k
+  const full = Math.max(0, rows.length * 71 - 9)
+  // 유산소는 블록 없이 맨 아래에 이름과 숫자 한 줄이다.
+  const lines = cardio.length && cardio.length * CARDIO_LINE - 5 + (rows.length ? 13 : 0)
+  const room = HEIGHT - TOP * 2 - 88 - 75 - (lines ? 69 : 41) - lines
+  const k = Math.min(1, room / Math.max(1, full))
+  const rowsTop = HEIGHT - TOP - lines - full * k
 
   // 숫자 셋
   const statTop = TOP + 88 + (rowsTop - TOP - 88 - 75) / 2
@@ -97,6 +100,11 @@ export async function drawShareImage(record: RecordFile): Promise<string> {
       text(block.text, left + width / 2, top + 45 * k, font, 'center', '#163BA3', width - 4)
       left += width + GAP
     })
+  })
+  cardio.forEach((line, i) => {
+    const middle = HEIGHT - TOP - 12 - (cardio.length - 1 - i) * CARDIO_LINE
+    text(line.name, LEFT, middle, korean(600, 16), 'left', '#FFFFFF', 200)
+    text(line.text, RIGHT, middle, digits(600, 19), 'right', '#FFFFFF', RIGHT - LEFT - 210)
   })
   return canvas.toDataURL('image/png').split(',')[1]
 }
