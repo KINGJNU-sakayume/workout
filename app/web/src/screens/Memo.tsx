@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { numbersText } from '../domain/text.ts'
 import type { Store } from '../store.ts'
 import { RestPill } from '../ui/Panels.tsx'
@@ -9,7 +9,6 @@ type Props = { store: Store; now: () => Date; draft: string; onDraft: (text: str
 export function Memo({ store, now, draft, onDraft, onClose }: Props) {
   const [failed, setFailed] = useState(false)
   const saving = useRef(false)
-  const [height, setHeight] = useState<number>()
   const time = useNow(now)
   const a = store.active!
   const { exercise, sets } = a.exercises[a.current]
@@ -18,13 +17,6 @@ export function Memo({ store, now, draft, onDraft, onClose }: Props) {
 
   const field = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => field.current?.focus(), [])
-  // 키보드가 올라오면 남은 높이에 맞춘다.
-  useEffect(() => {
-    const view = window.visualViewport
-    const fit = () => { setHeight(view?.height); window.scrollTo(0, 0) }
-    view?.addEventListener('resize', fit)
-    return () => view?.removeEventListener('resize', fit)
-  }, [])
 
   const save = async () => {
     if (saving.current || !draft.trim()) return
@@ -36,7 +28,7 @@ export function Memo({ store, now, draft, onDraft, onClose }: Props) {
     onClose()
   }
   return (
-    <div class="screen memo" style={{ height }}>
+    <div class="screen memo">
       <div class="body">
         <div class="bar"><button class="text" onClick={onClose}>닫기</button><RestPill a={a} now={time} /></div>
         <h1>{exercise.name} 메모</h1>

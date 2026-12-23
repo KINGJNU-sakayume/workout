@@ -4,7 +4,7 @@ import SwiftUI
 struct PhoneApp: App {
     var body: some Scene {
         WindowGroup {
-            WebScreen().ignoresSafeArea()
+            WebScreen().ignoresSafeArea().background(Color("Ground").ignoresSafeArea())
         }
     }
 }

@@ -23,7 +23,10 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>요약 이미지를 사진에 저장해요.</string>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>Ground</string>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

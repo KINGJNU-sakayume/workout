@@ -71,7 +71,7 @@ export async function drawShareImage(record: RecordFile): Promise<string> {
     text(value, x, statTop + 41, digits(700, 46))
     text(unit, x + widths[i].number, statTop + 41, digits(600, 20))
     c.textBaseline = 'middle'
-    text(label, x, statTop + 65, korean(400, 14))
+    text(label, x, statTop + 68, korean(400, 14))
     x += widths[i].all + between
   })
 
