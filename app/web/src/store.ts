@@ -1,0 +1,213 @@
+// 화면이 보는 데이터와 폰에 쓰는 순서. 화면은 바로 바뀌고, 저장은 될 때까지 다시 한다.
+import { changeDay, complete, type DayPlan } from '../../../packages/schedule/src/schedule.ts'
+import type { AppState, RecordFile } from './domain/types.ts'
+import { addMemo, finish, localDate, start, type Active } from './domain/workout.ts'
+import type { Native } from './native.ts'
+
+const REMOVED = Symbol('지울 파일')
+const RETRY_SECONDS = [1, 2, 4, 5]
+
+/** 파일 이름에 쓸 수 있는 소문자와 숫자만 쓴다. */
+function newId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+const doneSets = (a: Active | null) => a?.exercises.flatMap((e) => e.sets.filter((s) => s.done)) ?? []
+
+export class Store {
+  state: AppState
+  records: RecordFile[]
+  active: Active | null
+  /** 저장에 실패해 아직 폰에 없는 세트. */
+  unsaved: Set<string> = new Set()
+
+  private readonly native: Native
+  private readonly now: () => Date
+  private readonly listeners = new Set<() => void>()
+  /** 아직 쓰지 못한 파일의 최신 내용. 넣은 순서대로 쓴다. */
+  private readonly pending = new Map<string, unknown>()
+  private writing: Promise<unknown> = Promise.resolve()
+  private savedActive: Active | null
+  private failures = 0
+  private timer: ReturnType<typeof setTimeout> | undefined
+
+  private constructor(native: Native, now: () => Date, state: AppState, records: RecordFile[], active: Active | null) {
+    this.native = native
+    this.now = now
+    this.state = state
+    this.records = records
+    this.active = active
+    this.savedActive = active
+  }
+
+  static async open(native: Native, now: () => Date, seed: AppState): Promise<Store> {
+    const files = await native.readAll()
+    const records = Object.entries(files).filter(([name]) => name.startsWith('records/')).map(([, value]) => value as RecordFile)
+    const store = new Store(native, now, (files.state as AppState) ?? seed, records, (files.active as Active) ?? null)
+    if (!files.state) store.put('state', seed)
+    // 끝내는 도중에 꺼졌으면 남은 일을 마저 한다.
+    const finished = store.active && records.find((r) => r.id === store.active!.id)
+    if (finished) store.settle(finished, store.active!.planId)
+    void store.flush()
+    return store
+  }
+
+  get today(): string {
+    return localDate(this.now())
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  startWorkout(routineId: string): void {
+    if (this.active) return
+    this.updateActive(start(this.state, routineId, this.records, this.now(), newId))
+  }
+
+  updateActive(next: Active): void {
+    if (next === this.active) return
+    this.active = next
+    this.put('active', next)
+    this.changed()
+  }
+
+  /** 폰에 쓴 뒤에만 참이다. 실패하면 메모는 들어가지 않고, 쓰던 글은 화면이 들고 있는다. */
+  saveMemo(text: string): Promise<boolean> {
+    return this.inTurn(async () => {
+      if (!this.active) return false
+      const base = this.active
+      const withMemo = addMemo(base, text, newId)
+      if (withMemo === base) return false
+      try {
+        await this.native.write('active', withMemo)
+      } catch {
+        return false
+      }
+      if (!this.active) return false
+      this.savedActive = withMemo
+      // 쓰는 사이에 세트를 마쳤으면 그것까지 합쳐 다시 쓴다.
+      const changedMeanwhile = this.active !== base
+      this.active = { ...this.active, memos: withMemo.memos }
+      if (changedMeanwhile) this.put('active', this.active)
+      else this.pending.delete('active')
+      this.changed()
+      return true
+    })
+  }
+
+  /** 기록, 차례, 하던 운동 지우기 순서로 쓴다. 어디서 꺼져도 다시 열 때 이어서 한다. */
+  finishWorkout(): RecordFile | null {
+    if (!this.active) return null
+    const { planId } = this.active
+    const record = finish(this.active, this.now())
+    if (record) {
+      this.records = [...this.records, record]
+      this.put(`records/${record.id}`, record)
+      this.settle(record, planId)
+    } else {
+      this.active = null
+      this.put('active', REMOVED)
+    }
+    this.changed()
+    return record
+  }
+
+  markRunDone(): void {
+    const date = this.today
+    if (this.records.some((r) => r.date === date && r.kind === 'run')) return
+    const at = this.now().toISOString()
+    const record: RecordFile = {
+      id: newId(), kind: 'run', date, startedAt: at, endedAt: at, gym: '', exercises: [], memos: [],
+    }
+    this.records = [...this.records, record]
+    this.put(`records/${record.id}`, record)
+    this.count(record)
+    this.changed()
+  }
+
+  changeToday(plan: DayPlan): void {
+    const { today } = this
+    const { schedule } = this.state
+    // 오늘 이미 하나를 마쳤으면 차례는 벌써 움직였다. 오늘 더 할 것만 적어 둔다.
+    const next = this.records.some((r) => r.date === today)
+      ? { ...schedule, overrides: { ...schedule.overrides, [today]: plan } }
+      : changeDay(schedule, today, today, plan)
+    this.state = { ...this.state, schedule: next }
+    this.put('state', this.state)
+    this.changed()
+  }
+
+  /** 지금 바로 다시 저장한다. 한 번 해 본 결과가 나오면 끝난다. */
+  retry(): Promise<void> {
+    return this.flush()
+  }
+
+  private settle(record: RecordFile, planId: string | undefined): void {
+    if (planId && !this.state.usedPlanIds.includes(planId)) {
+      this.state = { ...this.state, usedPlanIds: [...this.state.usedPlanIds, planId] }
+    }
+    if (record.exercises.length > 0) this.count(record)
+    else this.put('state', this.state)
+    this.active = null
+    this.put('active', REMOVED)
+  }
+
+  private count(record: RecordFile): void {
+    const activity = record.kind === 'run' ? { kind: 'run' as const } : { kind: 'routine' as const, routineId: record.routineId! }
+    const laterRecordExists = this.records.some((r) => r.id !== record.id && Date.parse(r.startedAt) > Date.parse(record.startedAt))
+    const schedule = complete(this.state.schedule, { id: record.id, date: record.date, activity }, { today: this.today, laterRecordExists })
+    this.state = { ...this.state, schedule }
+    this.put('state', this.state)
+  }
+
+  private put(name: string, value: unknown): void {
+    this.pending.delete(name) // 순서를 맨 뒤로 옮긴다
+    this.pending.set(name, value)
+    void this.flush()
+  }
+
+  /** 파일을 쓰는 일은 한 번에 하나만 한다. */
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.writing.then(work)
+    this.writing = result.catch(() => {})
+    return result
+  }
+
+  private flush(): Promise<void> {
+    return this.inTurn(async () => {
+      try {
+        while (this.pending.size > 0) {
+          const [name, value] = this.pending.entries().next().value!
+          if (value === REMOVED) await this.native.remove(name)
+          else await this.native.write(name, value)
+          if (name === 'active') this.savedActive = value === REMOVED ? null : (value as Active)
+          if (this.pending.get(name) === value) this.pending.delete(name)
+        }
+        this.failures = 0
+        this.markUnsaved([])
+      } catch {
+        const saved = new Set(doneSets(this.savedActive).map((s) => s.id))
+        this.markUnsaved(doneSets(this.active).map((s) => s.id).filter((id) => !saved.has(id)))
+        this.retryLater()
+      }
+    })
+  }
+
+  private retryLater(): void {
+    clearTimeout(this.timer)
+    const seconds = RETRY_SECONDS[Math.min(this.failures++, RETRY_SECONDS.length - 1)]
+    this.timer = setTimeout(() => void this.flush(), seconds * 1000)
+  }
+
+  private markUnsaved(ids: string[]): void {
+    if (ids.length === this.unsaved.size && ids.every((id) => this.unsaved.has(id))) return
+    this.unsaved = new Set(ids)
+    this.changed()
+  }
+
+  private changed(): void {
+    for (const fn of this.listeners) fn()
+  }
+}
