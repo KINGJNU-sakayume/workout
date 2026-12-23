@@ -37,6 +37,8 @@ export type Plan = {
 /** 이름은 메모를 쓸 때의 것이다. 세트를 하나도 안 한 운동에도 쓸 수 있다. */
 export type Memo = { id: string; exerciseId: string; name: string; afterSet: number; weight: number | null; reps: number | null; text: string }
 export type DoneExercise = { exerciseId: string; name: string; load: Load; sets: (SetNumbers & { id: string })[]; note?: string }
+/** 시작할 때의 숫자. 계획과 실제의 차이와 하지 않은 운동을 안다. */
+export type Planned = { exerciseId: string; name: string; sets: SetNumbers[] }
 /** 이름을 함께 담아, 루틴을 고치거나 지워도 지난 기록은 바뀌지 않는다. */
 export type RecordFile = {
   id: string
@@ -49,6 +51,8 @@ export type RecordFile = {
   gym: string
   exercises: DoneExercise[]
   memos: Memo[]
+  /** 이 값이 생기기 전의 기록과 러닝 날에는 없다. */
+  planned?: Planned[]
   /** 이미 넣은 워치의 체크. */
   watchEvents?: string[]
 }

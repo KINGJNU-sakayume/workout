@@ -19,6 +19,21 @@ export interface Native {
   openSettings(): Promise<void>
 }
 
+/** `status`는 HTTP 상태 번호다. */
+export type HubReply = { status: number; text: string }
+/** 마지막으로 보낸 것. 잃어도 다시 보내면 된다. */
+export type HubSent = { at: number; version: number; /** 보낸 내용의 지문. */ print: string; recordIds: string[] }
+/** Life Hub. 로그인과 토큰은 Swift만 안다. */
+export interface HubNative {
+  hubOpen(): Promise<{ connected: boolean; sent: HubSent | null }>
+  /** 로그인 창을 연다. 닫거나 실패하면 거짓이다. */
+  hubConnect(): Promise<boolean>
+  hubDisconnect(): Promise<void>
+  /** `/workout/v1` 아래로만 보낸다. 연결되지 않으면 실패하고, 401이면 다시 연결해야 한다. */
+  hubRequest(method: 'GET' | 'PUT' | 'POST', path: string, body?: unknown, version?: number): Promise<HubReply>
+  hubSent(sent: HubSent): Promise<void>
+}
+
 export type WatchStatus = { reachable: boolean; recording: boolean; /** 다른 운동이 시작돼 워치 기록이 끝났다. */ interrupted: boolean }
 
 export interface WatchNative {

@@ -8,6 +8,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
     private struct BadMessage: Error {}
 
     private let alarm = RestAlarm()
+    private let hub = HubLink()
     private var store: DocumentStore?
 
     func load(_ view: WKWebView) {
@@ -28,6 +29,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
                 let png = try image(body)
                 Task {
                     do { replyHandler(try await Sharing.saveToPhotos(png) ? "saved" : "denied", nil) }
+                    catch { replyHandler(nil, "\(error)") }
+                }
+                return
+            }
+            if type.hasPrefix("hub") {
+                Task {
+                    do { replyHandler(try await askHub(type, body), nil) }
                     catch { replyHandler(nil, "\(error)") }
                 }
                 return
@@ -72,6 +80,23 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
             UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
         default:
             throw BadMessage()
+        }
+        return nil
+    }
+
+    private func askHub(_ type: String, _ body: [String: Any]) async throws -> Any? {
+        switch type {
+        case "hubOpen": return hub.opened
+        case "hubConnect": return try await hub.connect()
+        case "hubDisconnect": await hub.disconnect()
+        case "hubSent":
+            guard let text = body["text"] as? String else { throw BadMessage() }
+            hub.remember(sent: text)
+        case "hubRequest":
+            guard let method = body["method"] as? String, let path = body["path"] as? String else { throw BadMessage() }
+            let reply = try await hub.request(method, path, body: body["text"] as? String, version: body["version"] as? Int)
+            return ["status": reply.status, "text": reply.text]
+        default: throw BadMessage()
         }
         return nil
     }

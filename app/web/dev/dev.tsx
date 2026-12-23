@@ -6,14 +6,14 @@ import {
   addMemo, completeSet, finish, finishTimer, goTo, needsWeight, nextSet, setNumbers, skipRest, start, startTimer, type Active,
 } from '../src/domain/workout.ts'
 import { mount } from '../src/main.tsx'
-import type { Native, WatchNative, WatchStatus } from '../src/native.ts'
+import type { HubNative, Native, WatchNative, WatchStatus } from '../src/native.ts'
 import seedFile from '../src/seed.json'
 
 const [scene, live] = decodeURIComponent(location.hash.slice(1)).split(',')
 const seed = withCardio(seedFile as AppState)
 const opened = Date.now()
 const at = (clock: string, date = '2026-12-23') => new Date(`${date}T${clock}+09:00`)
-let clock = at('19:12:42')
+let clock = at(scene === 'settings-connected' ? '21:40:00' : '19:12:42')
 const now = () => new Date(clock.getTime() + (live === 'live' ? Date.now() - opened : 0))
 let count = 0
 const newId = () => `dev-${++count}`
@@ -237,6 +237,8 @@ const tabs: Record<string, [typeof options, string[]?]> = {
   'cardio-edit': [{ page: { at: 'exercises' } }, ['유산소', '인클라인 걷기']],
   link: [{ page: { at: 'exercises' } }, ['하체', '레그 익스텐션', '영상 링크youtube.com/watch?v=예시']],
   settings: [{ tab: 'settings' }],
+  'settings-connected': [{ tab: 'settings' }],
+  'settings-unsent': [{ tab: 'settings' }],
 }
 if (scene === 'run-history') options = { tab: 'calendar', page: { at: 'day', date: '2026-12-23' } }
 if (scene === 'cardio-run') presses = ['운동 시작']
@@ -267,7 +269,18 @@ const link: Record<string, WatchStatus> = {
   'watch-lost': { reachable: false, recording: true, interrupted: false },
   'watch-ended': { reachable: true, recording: false, interrupted: true },
 }
-const native: Native & WatchNative = {
+const native: Native & WatchNative & HubNative = {
+  async hubOpen() {
+    const connected = scene === 'settings-connected' || scene === 'settings-unsent'
+    return { connected, sent: connected ? { at: at('21:40:00').getTime(), version: 1, print: '', recordIds: records.slice(2).map((r) => r.id) } : null }
+  },
+  async hubConnect() { return false },
+  async hubDisconnect() {},
+  async hubRequest(method) {
+    if (scene === 'settings-unsent') throw new Error('연결되지 않음')
+    return { status: 200, text: JSON.stringify(method === 'PUT' ? { version: 2 } : { candidates: [] }) }
+  },
+  async hubSent() {},
   async readAll() {
     return { state, ...(active ? { active } : {}), ...Object.fromEntries(records.map((r) => [`records/${r.id}`, r])) }
   },

@@ -218,6 +218,12 @@ export class Store {
     return this.flush()
   }
 
+  /** 지금까지 바꾼 루틴이 폰에 있으면 참이다. 한 번 해 보고 답한다. */
+  async stateSaved(): Promise<boolean> {
+    await this.flush()
+    return !this.pending.has('state')
+  }
+
   private settle(record: RecordFile, planId: string | undefined): void {
     const completed = isCompleted(record)
     if (completed) this.usePlan(planId)

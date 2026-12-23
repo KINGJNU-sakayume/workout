@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>workout</title>
+<style>
+  body { margin: 0; padding: 34px 24px; background: #FBF9FA; color: #142130; font: 17px/26px -apple-system, sans-serif; word-break: keep-all }
+  a { display: block; margin-top: 20px; border-radius: 18px; background: #103557; color: #FFFFFF; font-size: 18px; line-height: 56px; font-weight: 700; text-align: center; text-decoration: none }
+</style>
+<body>
+<p id="text">workout 앱에서 Life Hub를 연결할 때 쓰는 페이지예요.</p>
+<script>
+  // Life Hub가 준 값을 앱으로 넘기기만 한다. 저장하거나 다른 곳으로 보내지 않는다.
+  var from = new URLSearchParams(location.search), to = new URLSearchParams()
+  ;['code', 'state', 'iss', 'error'].forEach(function (name) { if (from.has(name)) to.set(name, from.get(name)) })
+  if (to.has('state')) {
+    history.replaceState(null, '', location.pathname)
+    var app = 'workout://lifehub?' + to
+    document.getElementById('text').textContent = 'workout 앱으로 돌아가요.'
+    var link = document.createElement('a')
+    link.href = app
+    link.textContent = '앱으로 돌아가기'
+    document.body.append(link)
+    location.replace(app)
+  }
+</script>
+</body>
+</html>

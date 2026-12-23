@@ -1,7 +1,7 @@
 // 운동을 시작해서 끝낼 때까지의 규칙. 저장과 화면은 모른다.
 import { asksDistance, beforeFields, cardioNumbers, RUN_EXERCISE, wholeMinutes } from './cardio.ts'
 import { lastSets, todayExercises } from './numbers.ts'
-import { isTimed, unitOf, weightless, type AppState, type DoneExercise, type Exercise, type Memo, type RecordFile, type Rule, type SetNumbers } from './types.ts'
+import { isTimed, unitOf, weightless, type AppState, type DoneExercise, type Exercise, type Memo, type Planned, type RecordFile, type Rule, type SetNumbers } from './types.ts'
 
 export type ActiveSet = SetNumbers & { id: string; done: boolean; doneAt?: number }
 export type ActiveExercise = { exercise: Exercise; sets: ActiveSet[]; rest: number; rule?: Rule; note?: string }
@@ -24,6 +24,7 @@ export type Active = {
   exercises: ActiveExercise[]
   current: number
   memos: Memo[]
+  planned?: Planned[]
   rest?: Rest
   timer?: Timer
   adjustment?: Adjustment
@@ -52,6 +53,7 @@ export function start(state: AppState, routineId: string, records: RecordFile[],
     })),
     current: 0,
     memos: [],
+    planned: list.map(({ exercise, sets }) => ({ exerciseId: exercise.id, name: exercise.name, sets })),
   }
 }
 
@@ -333,6 +335,7 @@ export function finish(started: Active, now: Date): RecordFile | null {
   return {
     id: a.id, ...(a.kind === 'run' ? { kind: 'run' as const } : { kind: 'routine' as const, routineId: a.routineId, routineName: a.routineName }), date: a.date,
     startedAt: a.startedAt, endedAt: endedAt.toISOString(), gym: a.gym, exercises, memos: a.memos,
+    ...(a.planned ? { planned: a.planned } : {}),
     ...(a.watchEvents ? { watchEvents: a.watchEvents } : {}),
   }
 }

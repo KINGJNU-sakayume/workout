@@ -3,7 +3,8 @@ import { useEffect, useState } from 'preact/hooks'
 import type { AppState, RecordFile } from './domain/types.ts'
 import { presses } from './ui/press.ts'
 import { listenForSwipe } from './ui/swipe.ts'
-import type { Native, WatchNative } from './native.ts'
+import { HubLink } from './hub.ts'
+import type { HubNative, Native, WatchNative } from './native.ts'
 import { Calendar, type CalendarView } from './screens/Calendar.tsx'
 import { Exercises } from './screens/Exercises.tsx'
 import { History } from './screens/History.tsx'
@@ -18,15 +19,22 @@ import { WatchLink } from './watch.ts'
 
 /** 탭에서 한 단계 들어간 화면. */
 export type Page = { at: 'day'; date: string } | { at: 'order' | 'new-routine' | 'exercises' | 'gym' } | { at: 'routine'; id: string }
-type Props = { store: Store; watch: WatchLink; native: Native; now: () => Date; opened?: 'order' | 'end' | 'memo'; summary?: RecordFile; tab?: Tab; page?: Page; selected?: string }
+type Props = { store: Store; watch: WatchLink; hub: HubLink; native: Native; now: () => Date; opened?: 'order' | 'end' | 'memo'; summary?: RecordFile; tab?: Tab; page?: Page; selected?: string }
 
-export function App({ store, watch, native, now, opened, summary, ...first }: Props) {
+export function App({ store, watch, hub, native, now, opened, summary, ...first }: Props) {
   const [, redraw] = useState(0)
   const [tab, setTab] = useState<Tab>(first.tab ?? 'today')
   const [page, setPage] = useState<Page | null>(first.page ?? null)
   const [calendar, setCalendar] = useState<CalendarView>({ month: store.today.slice(0, 7), selected: first.selected })
   const [shown, setShown] = useState<RecordFile | null>(summary ?? null)
   useEffect(() => store.subscribe(() => redraw((n) => n + 1)), [store])
+  // 앱을 열 때와 다시 볼 때 승인된 계획을 받고, 못 보낸 기록을 보낸다.
+  useEffect(() => {
+    void hub.open().catch(() => {})
+    const look = () => { if (document.visibilityState === 'visible') void hub.sync() }
+    document.addEventListener('visibilitychange', look)
+    return () => document.removeEventListener('visibilitychange', look)
+  }, [hub])
   // 러닝은 요약 이미지가 없다. 오늘 화면에 바로 숫자가 나온다.
   const onEnd = (record: RecordFile | null) => { if (record?.kind === 'run') setTab('today'); else setShown(record) }
   useEffect(() => { watch.onEnd = onEnd }, [watch])
@@ -82,7 +90,7 @@ export function App({ store, watch, native, now, opened, summary, ...first }: Pr
       {tab === 'today' ? <Today store={store} onSummary={setShown} onNewRoutine={() => setPage({ at: 'new-routine' })} />
         : tab === 'calendar' ? <Calendar store={store} view={calendar} onView={setCalendar} onDay={(date) => setPage({ at: 'day', date })} />
           : tab === 'routines' ? <Routines store={store} onOrder={() => setPage({ at: 'order' })} onRoutine={(id) => setPage({ at: 'routine', id })} onNew={() => setPage({ at: 'new-routine' })} />
-            : <Settings store={store} native={native} expires={expires} onExercises={() => setPage({ at: 'exercises' })} onGym={() => setPage({ at: 'gym' })} />}
+            : <Settings store={store} hub={hub} native={native} expires={expires} onExercises={() => setPage({ at: 'exercises' })} onGym={() => setPage({ at: 'gym' })} />}
       <TabBar tab={tab} onSelect={select} />
     </div>
   )
@@ -95,7 +103,7 @@ const block = (e: Event) => {
 }
 
 /** 저장된 것을 읽지 못하면 빈 앱을 보여주지 않고 읽힐 때까지 다시 한다. */
-export async function mount(native: Native & WatchNative, now: () => Date, seed: AppState, options: Omit<Props, 'store' | 'watch' | 'native' | 'now'> = {}): Promise<Store> {
+export async function mount(native: Native & WatchNative & HubNative, now: () => Date, seed: AppState, options: Omit<Props, 'store' | 'watch' | 'hub' | 'native' | 'now'> = {}): Promise<Store> {
   let store: Store | undefined
   while (!store) {
     store = await Store.open(native, now, seed).catch(() => undefined)
@@ -104,6 +112,7 @@ export async function mount(native: Native & WatchNative, now: () => Date, seed:
   document.addEventListener('click', block, true)
   listenForSwipe()
   const watch = new WatchLink(store, native, now)
-  render(<App store={store} watch={watch} native={native} now={now} {...options} />, document.getElementById('app')!)
+  const hub = new HubLink(store, native, now)
+  render(<App store={store} watch={watch} hub={hub} native={native} now={now} {...options} />, document.getElementById('app')!)
   return store
 }

@@ -45,6 +45,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.kingjnu.workout
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
+        # Life Hub와, 로그인이 돌아오는 페이지(site/lifehub).
+        HUB_ORIGIN: https://life-hub-api.213303.workers.dev
+        HUB_SITE: https://kingjnu-sakayume.github.io/workout/lifehub/
     info:
       path: Phone/Info.plist
       properties:
@@ -52,6 +55,8 @@ targets:
         CFBundleDevelopmentRegion: ko
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        HubOrigin: $(HUB_ORIGIN)
+        HubSite: $(HUB_SITE)
         UILaunchScreen: { UIColorName: Ground }
         UIUserInterfaceStyle: Light
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

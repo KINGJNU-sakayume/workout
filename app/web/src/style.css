@@ -294,6 +294,14 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .line-row svg, .detail svg { flex-shrink: 0 }
 .settings > * { min-height: 64px }
 .settings .line-row:has(small), .settings .switch:has(small) { min-height: 76px }
+.hub { flex-shrink: 0; margin-top: 16px; padding: 18px 20px 20px; border-radius: 20px; background: var(--done) }
+.hub.off { background: var(--blue-soft) }
+.hub.off .second { background: var(--blue) }
+.hub b { font-weight: 700 }
+.hub p { margin: 4px 0 14px; font-size: 15px; line-height: 23px }
+.hub > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.hub > .second { width: 100% }
+.hub .plain { background: #FFFFFF; color: var(--ink) }
 .split { height: 30px }
 .add { width: 100%; height: 60px; border-top: 1px solid var(--hairline); color: var(--link); font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; align-items: center }
 .pick { display: block; width: 100%; height: 52px; color: var(--muted); font-size: 18px; font-weight: 500; text-align: left }

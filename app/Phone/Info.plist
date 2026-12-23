@@ -20,6 +20,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>HubOrigin</key>
+	<string>$(HUB_ORIGIN)</string>
+	<key>HubSite</key>
+	<string>$(HUB_SITE)</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>운동 시간과 심박수를 읽어 기록에 보여줘요.</string>
 	<key>NSHealthUpdateUsageDescription</key>
