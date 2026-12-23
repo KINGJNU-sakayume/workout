@@ -1,0 +1,77 @@
+import { useState } from 'preact/hooks'
+import { describe, todayExercises, type TodayExercise } from '../domain/numbers.ts'
+import { choices, planName, restView, todayView } from '../domain/today.ts'
+import type { RecordFile } from '../domain/types.ts'
+import type { Store } from '../store.ts'
+
+function List({ rows }: { rows: { name: string; numbers: string }[] }) {
+  return (
+    <div class="list scroll">
+      {rows.map((row, i) => <div key={i}><span>{row.name}</span><span class="num">{row.numbers}</span></div>)}
+    </div>
+  )
+}
+const planned = (list: TodayExercise[]) => list.map((e) => ({ name: e.exercise.name, numbers: describe(e) }))
+const finished = (record: RecordFile) => record.exercises.map(({ name, load, sets }) => ({
+  name, numbers: describe({ exercise: { id: '', name, part: '', load, step: 0 }, sets, rest: 0 }),
+}))
+
+type Props = { store: Store; onSummary: (record: RecordFile) => void; onNewRoutine: () => void }
+
+export function Today({ store, onSummary, onNewRoutine }: Props) {
+  const [open, setOpen] = useState(false)
+  const { state, records, today } = store
+  if (state.routines.length === 0) {
+    return <div class="body today"><div class="none"><h1>루틴이 없어요</h1><button class="primary" onClick={onNewRoutine}>새 루틴 만들기</button></div></div>
+  }
+  const { plan, name, done } = todayView(state, records, today)
+  return (
+    <div class={open ? 'body today open' : 'body today'} onClick={() => setOpen(false)}>
+      <div class="headline">
+        <h1>오늘은</h1>
+        <div>
+          <button class="now" aria-expanded={open} aria-label={`${name}, 바꾸기`} onClick={(e) => { e.stopPropagation(); setOpen(!open) }}>
+            <span>{name}</span>
+            <svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true">
+              <path d="M1.5 1.5h15L9 10.5z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+            </svg>
+          </button>
+          {open && choices(state, records, today).map((choice) => (
+            <button key={planName(state, choice)} onClick={() => store.changeToday(choice)}>{planName(state, choice)}</button>
+          ))}
+        </div>
+      </div>
+      <div class="content">
+        {plan.kind === 'rest' ? <Rest store={store} />
+          : plan.kind === 'run' ? (
+            done ? <button class="primary quiet" disabled>러닝 했어요</button>
+              : <button class="primary" onClick={() => store.markRunDone()}>러닝 했어요</button>
+          ) : done ? <>
+            <List rows={finished(done)} />
+            <button class="primary quiet" onClick={() => onSummary(done)}>오늘 요약 보기</button>
+          </> : <>
+            <List rows={planned(todayExercises(state, plan.routineId, records, today).list)} />
+            <button class="primary" onClick={() => store.startWorkout(plan.routineId)}>운동 시작</button>
+          </>}
+      </div>
+    </div>
+  )
+}
+
+function Rest({ store: { state, records, today } }: { store: Store }) {
+  const { last, next } = restView(state, records, today)
+  const columns = last.length > 4 ? Math.ceil(last.length / 2) : last.length
+  return <>
+    <div class="small" style="margin-top: 24px">마지막으로 한 날</div>
+    <div class="lasts" style={{ gridTemplateColumns: `repeat(${columns}, auto)` }}>
+      {last.map(({ name, days }) => (
+        <div key={name}>
+          <div class="num">{days === null ? '−' : days === 0 ? '오늘' : <>{days}<span> 일 전</span></>}</div>
+          <div class="small">{name}</div>
+        </div>
+      ))}
+    </div>
+    {next && <div class="next">{next.title}</div>}
+    {next?.plan.kind === 'routine' && <List rows={planned(todayExercises(state, next.plan.routineId, records, today).list)} />}
+  </>
+}

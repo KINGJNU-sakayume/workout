@@ -16,6 +16,7 @@ class FakePhone implements Native {
   async readAll() { return Object.fromEntries(Object.entries(this.files).map(([k, v]) => [k, JSON.parse(v)])) }
   async write(name: string, value: unknown) { const text = JSON.stringify(value); await null; this.use(); this.files[name] = text }
   async remove(name: string) { await null; this.use(); delete this.files[name] }
+  async askForAlarm() {}
   async setRestAlarm() {}
   async share() {}
   async savePhoto() { return 'saved' as const }

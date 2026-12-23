@@ -16,5 +16,5 @@
     "typeRoots": ["./node_modules/@types"],
     "types": ["node"]
   },
-  "include": ["src", "test", "../../packages/schedule/src", "../../packages/schedule/test"]
+  "include": ["src", "test", "dev", "../../packages/schedule/src", "../../packages/schedule/test", "dev"]
 }

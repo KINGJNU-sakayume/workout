@@ -1,0 +1,29 @@
+import type { ComponentChildren } from 'preact'
+import { useEffect, useState } from 'preact/hooks'
+
+/** 화면이 켜져 있는 동안만 다시 그린다. 시간은 늘 지금 시각에서 새로 계산한다. */
+export function useNow(now: () => Date): number {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const draw = () => tick((n) => n + 1)
+    const timer = setInterval(draw, 200)
+    document.addEventListener('visibilitychange', draw)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', draw) }
+  }, [])
+  return now().getTime()
+}
+
+export const Check = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+    <path d="M3.5 9.5l3.6 3.6L14.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+)
+export const Down = () => (
+  <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true">
+    <path d="M1.5 1.5L6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+)
+
+export function Notice({ must, button, onPress, children }: { must?: boolean; button: string; onPress: () => void; children: ComponentChildren }) {
+  return <div role="status" class={must ? 'notice must' : 'notice'}><span>{children}</span><button onClick={onPress}>{button}</button></div>
+}
