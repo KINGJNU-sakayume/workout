@@ -23,7 +23,7 @@ button:focus-visible{outline:3px solid #F97316;outline-offset:2px}
 
 <div style="flex: 1 1 0; min-height: 0; box-sizing: border-box; padding: 34px 24px 0; display: flex; flex-direction: column">
 <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600">
-<span>{{progress}}</span>
+<a href="Order.dc.html" style="display: inline-flex; align-items: center; gap: 6px; height: 44px; margin: -11px 0; color: #14202B; text-decoration: none">{{progress}} <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5L6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></a>
 <span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 20px; font-variant-numeric: tabular-nums">{{elapsed}}</span>
 </div>
 <div style="display: flex; gap: 4px; margin-top: 10px">
@@ -60,11 +60,8 @@ button:focus-visible{outline:3px solid #F97316;outline-offset:2px}
 
 <sc-if value="{{memoOpen}}" hint-placeholder-val="{{ false }}">
 <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 6px">
-<div style="display: flex; gap: 6px">
-<sc-for list="{{kinds}}" as="k" hint-placeholder-count="3"><button onClick="{{k.pick}}" aria-pressed="{{k.on}}" style="flex: 1 1 auto; height: 44px; padding: 0 10px; border-radius: 12px; background: {{k.bg}}; color: {{k.color}}; font-size: 15px; font-weight: 600">{{k.name}}</button></sc-for>
-</div>
 <label for="memo" style="font-size: 14px; line-height: 20px; color: #4A5866">{{memoAbout}}</label>
-<textarea id="memo" value="{{memoText}}" onChange="{{typeMemo}}" placeholder="클로드에게 남길 말" style="box-sizing: border-box; width: 100%; height: 92px; padding: 12px 14px; border: 2px solid #8494A3; border-radius: 14px; background: #FFFFFF; color: #14202B; font-family: inherit; font-size: 17px; line-height: 25px; resize: none"></textarea>
+<textarea id="memo" value="{{memoText}}" onChange="{{typeMemo}}" aria-label="메모" style="box-sizing: border-box; width: 100%; height: 124px; padding: 12px 14px; border: 2px solid #8494A3; border-radius: 14px; background: #FFFFFF; color: #14202B; font-family: inherit; font-size: 17px; line-height: 25px; resize: none"></textarea>
 <button onClick="{{saveMemo}}" style="height: 48px; border-radius: 14px; background: #14202B; color: #FFFFFF; font-size: 16px; font-weight: 700">메모 저장</button>
 </div>
 </sc-if>
@@ -123,7 +120,6 @@ button:focus-visible{outline:3px solid #F97316;outline-offset:2px}
 <sc-if value="{{finished}}" hint-placeholder-val="{{ false }}">
 <div style="height: 352px; box-sizing: border-box; padding: 28px 24px; border-radius: 32px 32px 48px 48px; background: #14202B; color: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between">
 <div style="font-size: 26px; line-height: 36px; font-weight: 700">오늘 하체를 모두 마쳤어요</div>
-<div style="font-size: 16px; line-height: 25px">종료하면 결과를 Life Hub로 보내고, 클로드가 다음 계획에 써요.</div>
 <button onClick="{{reset}}" style="height: 72px; border-radius: 22px; background: #FFFFFF; color: #14202B; font-size: 22px; font-weight: 700">운동 종료</button>
 </div>
 </sc-if>
@@ -213,7 +209,7 @@ class Component extends DCLogic {
   load(i) { const p = PLAN[i]; return Array.from({ length: p.n }, () => ({ w: p.w, r: p.r, done: false })); }
   fresh() {
     const sets = this.load(1); sets[0].done = true;
-    return { i: 1, sets, start: Date.now() - 760000, now: Date.now(), restEnd: 0, restTotal: 90, advance: false, finished: false, alert: false, edit: '', adjust: null, tip: false, memoOpen: false, kind: '', memoText: '', memos: [] };
+    return { i: 1, sets, start: Date.now() - 760000, now: Date.now(), restEnd: 0, restTotal: 90, advance: false, finished: false, alert: false, edit: '', adjust: null, tip: false, memoOpen: false, memoText: '', memos: [] };
   }
   componentDidMount() {
     this.timer = setInterval(() => {
@@ -282,12 +278,11 @@ class Component extends DCLogic {
       toggleTip: () => this.setState((x) => ({ tip: !x.tip, memoOpen: false })),
       memoOpen: s.memoOpen, memoLabel: s.memoOpen ? '닫기' : '메모',
       toggleMemo: () => this.setState((x) => ({ memoOpen: !x.memoOpen, tip: false })),
-      kinds: ['아팠어요', '자세 질문', '다음에 올리기'].map((name) => ({ name, on: s.kind === name, bg: s.kind === name ? '#14202B' : '#E1E7ED', color: s.kind === name ? '#FFFFFF' : '#14202B', pick: () => this.setState((x) => ({ kind: x.kind === name ? '' : name })) })),
       memoAbout: p.name + ', ' + (resting || at < 0 ? s.sets.filter((x) => x.done).length + '세트를 마치고' : (at + 1) + '세트'),
       memoText: s.memoText, typeMemo: (e) => { const v = e.target.value; this.setState({ memoText: v }); },
-      saveMemo: () => this.setState((x) => (x.kind || x.memoText.trim()) ? { memos: [...x.memos, { i: x.i, kind: x.kind, text: x.memoText.trim() }], kind: '', memoText: '', memoOpen: false } : null),
+      saveMemo: () => this.setState((x) => x.memoText.trim() ? { memos: [...x.memos, { i: x.i, text: x.memoText.trim() }], memoText: '', memoOpen: false } : null),
       hasMemo: s.memos.some((m) => m.i === s.i),
-      memoLine: s.memos.filter((m) => m.i === s.i).slice(-1).map((m) => '메모: ' + [m.kind, m.text].filter(Boolean).join(', ')).join(''),
+      memoLine: s.memos.filter((m) => m.i === s.i).slice(-1).map((m) => '메모: ' + m.text).join(''),
       rows: s.sets.map((x, k) => {
         const now = k === at && !resting, next = k === at && resting;
         return {
