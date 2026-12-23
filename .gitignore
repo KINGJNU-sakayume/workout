@@ -4,3 +4,5 @@ DerivedData/
 .build/
 .DS_Store
 .swiftpm/
+node_modules/
+app/web/dist/

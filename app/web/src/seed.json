@@ -1,0 +1,77 @@
+{
+  "exercises": [
+    { "id": "chest-press", "name": "체스트프레스", "part": "가슴", "load": "weight", "step": 5 },
+    { "id": "pec-deck-fly", "name": "펙덱플라이", "part": "가슴", "load": "weight", "step": 5 },
+    { "id": "push-up", "name": "푸시업", "part": "가슴", "load": "bodyweight", "step": 5 },
+    { "id": "bench-press", "name": "벤치프레스", "part": "가슴", "load": "weight", "step": 5 },
+    { "id": "dumbbell-fly", "name": "덤벨 플라이", "part": "가슴", "load": "weight", "step": 5 },
+    { "id": "lat-pulldown", "name": "랫풀다운", "part": "등", "load": "weight", "step": 5 },
+    { "id": "assisted-pull-up", "name": "어시스트 풀업", "part": "등", "load": "assist", "step": 5 },
+    { "id": "shoulder-press", "name": "숄더프레스", "part": "어깨", "load": "weight", "step": 5 },
+    { "id": "goblet-squat", "name": "고블릿 스쿼트", "part": "하체", "load": "weight", "step": 5 },
+    { "id": "leg-extension", "name": "레그 익스텐션", "part": "하체", "load": "weight", "step": 5 },
+    { "id": "lying-leg-curl", "name": "라잉 레그컬", "part": "하체", "load": "weight", "step": 5 },
+    { "id": "hip-abduction", "name": "힙 어브덕션", "part": "하체", "load": "weight", "step": 5 },
+    { "id": "hip-adduction", "name": "힙 어덕션", "part": "하체", "load": "weight", "step": 5 },
+    { "id": "dumbbell-lunge", "name": "덤벨 런지", "part": "하체", "load": "weight", "step": 5 },
+    { "id": "barbell-squat", "name": "바벨 스쿼트", "part": "하체", "load": "weight", "step": 5 },
+    { "id": "romanian-deadlift", "name": "루마니안 데드리프트", "part": "하체", "load": "weight", "step": 5 },
+    { "id": "calf-raise", "name": "카프 레이즈", "part": "하체", "load": "weight", "step": 5 }
+  ],
+  "routines": [
+    {
+      "id": "routine-1",
+      "name": "상체",
+      "items": [
+        { "exerciseId": "chest-press", "sets": 3, "reps": 10, "weight": null, "rest": 90 },
+        { "exerciseId": "lat-pulldown", "sets": 3, "reps": 10, "weight": null, "rest": 90 },
+        { "exerciseId": "shoulder-press", "sets": 3, "reps": 10, "weight": null, "rest": 90 },
+        { "exerciseId": "assisted-pull-up", "sets": 3, "reps": 8, "weight": null, "rest": 90 },
+        { "exerciseId": "push-up", "sets": 3, "reps": 12, "weight": null, "rest": 90 }
+      ]
+    },
+    {
+      "id": "routine-2",
+      "name": "하체",
+      "items": [
+        { "exerciseId": "goblet-squat", "sets": 3, "reps": 12, "weight": null, "rest": 90 },
+        { "exerciseId": "leg-extension", "sets": 3, "reps": 12, "weight": null, "rest": 90 },
+        { "exerciseId": "lying-leg-curl", "sets": 3, "reps": 12, "weight": null, "rest": 90 },
+        { "exerciseId": "hip-abduction", "sets": 2, "reps": 15, "weight": null, "rest": 90 },
+        { "exerciseId": "hip-adduction", "sets": 2, "reps": 15, "weight": null, "rest": 90 }
+      ]
+    }
+  ],
+  "schedule": {
+    "mode": "cycle",
+    "slots": [
+      {
+        "id": "slot-1",
+        "activity": { "kind": "routine", "routineId": "routine-1" }
+      },
+      {
+        "id": "slot-2",
+        "activity": { "kind": "run" }
+      },
+      {
+        "id": "slot-3",
+        "activity": { "kind": "routine", "routineId": "routine-2" }
+      }
+    ],
+    "nextSlotId": "slot-1",
+    "weekly": [
+      { "kind": "routine", "routineId": "routine-1" },
+      { "kind": "run" },
+      { "kind": "routine", "routineId": "routine-2" },
+      { "kind": "routine", "routineId": "routine-1" },
+      { "kind": "run" },
+      { "kind": "routine", "routineId": "routine-2" },
+      { "kind": "rest" }
+    ],
+    "overrides": {},
+    "countedRecordIds": []
+  },
+  "plans": [],
+  "usedPlanIds": [],
+  "gym": ""
+}
