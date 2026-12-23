@@ -1,5 +1,5 @@
 // 숫자와 기록을 화면의 글로 바꾼다.
-import type { RecordFile, SetNumbers } from './types.ts'
+import { unitOf, type Load, type RecordFile, type SetNumbers } from './types.ts'
 import { nextSet, type Active } from './workout.ts'
 
 export function clock(seconds: number): string {
@@ -9,7 +9,7 @@ export function clock(seconds: number): string {
   return h ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`
 }
 
-export const numbersText = ({ weight, reps }: SetNumbers) => (weight === null ? `${reps}회` : `${weight}kg ${reps}회`)
+export const numbersText = ({ weight, reps }: SetNumbers, load: Load) => (weight === null ? '' : `${weight}kg `) + `${reps}${unitOf(load)}`
 
 /** 쉬는 시간이 끝나면 할 것. 두고 간 운동으로 돌아갈 때는 몇 세트부터인지 알려 준다. */
 export function nextText(a: Active): string {
@@ -17,14 +17,14 @@ export function nextText(a: Active): string {
   const at = nextSet(e)
   if (at < 0) return ''
   const continues = e.sets.some((s) => s.id === a.rest?.setId)
-  return at > 0 && !continues ? `다음 ${e.exercise.name}, ${at + 1}세트부터` : `다음 ${numbersText(e.sets[at])}`
+  return at > 0 && !continues ? `다음 ${e.exercise.name}, ${at + 1}세트부터` : `다음 ${numbersText(e.sets[at], e.exercise.load)}`
 }
 
 /** 지난번 40kg 10, 10, 9회. 무게가 바뀐 곳에서만 무게를 다시 쓴다. */
-export function lastText(sets: SetNumbers[] | undefined): string {
+export function lastText(sets: SetNumbers[] | undefined, load: Load): string {
   if (!sets) return '처음 하는 운동'
   const parts = sets.map((s, i) => (s.weight !== null && s.weight !== sets[i - 1]?.weight ? `${s.weight}kg ${s.reps}` : `${s.reps}`))
-  return `지난번 ${parts.join(', ')}회`
+  return `지난번 ${parts.join(', ')}${unitOf(load)}`
 }
 
 export function pastMemo(records: RecordFile[], exerciseId: string): { date: string; text: string } | undefined {

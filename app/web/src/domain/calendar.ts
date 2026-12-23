@@ -26,7 +26,10 @@ export function shiftMonth(month: string, by: number): string {
 
 /** 아직 마치지 않은 첫날. 앞날은 이날부터 센다. */
 export function openFrom(state: AppState, records: RecordFile[], today: string): string {
-  return todayView(state, records, today).done ? addDays(today, 1) : today
+  const { plan, done } = todayView(state, records, today)
+  // 마치고 휴식을 골랐으면 오늘 더 할 것은 없다.
+  const resting = plan.kind === 'rest' && records.some((r) => r.date === today && isCompleted(r))
+  return done || resting ? addDays(today, 1) : today
 }
 
 /** 한 달을 월요일부터 한 주씩. 다른 달의 칸은 null이다. */

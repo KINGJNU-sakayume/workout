@@ -36,8 +36,8 @@ test('모두 마쳤으면 다음 글이 없다', () => {
   assert.equal(nextText(a), '')
 })
 test('지난번 무게는 바뀐 곳에서만 다시 쓴다', () => {
-  assert.equal(lastText([{ weight: 40, reps: 10 }, { weight: 40, reps: 10 }, { weight: 35, reps: 9 }]), '지난번 40kg 10, 10, 35kg 9회')
-  assert.equal(lastText([{ weight: null, reps: 12 }, { weight: null, reps: 9 }]), '지난번 12, 9회')
+  assert.equal(lastText([{ weight: 40, reps: 10 }, { weight: 40, reps: 10 }, { weight: 35, reps: 9 }], 'weight'), '지난번 40kg 10, 10, 35kg 9회')
+  assert.equal(lastText([{ weight: null, reps: 12 }, { weight: null, reps: 9 }], 'bodyweight'), '지난번 12, 9회')
 })
 test('지난 메모는 그 운동에 메모를 남긴 가장 최근 날의 것이다', () => {
   const day = (date: string, exerciseId: string, ...texts: string[]): RecordFile => ({
@@ -56,6 +56,10 @@ test('이름의 받침에 맞춰 을과 를을 붙인다', () => {
 })
 
 test('기록이 없으면 처음 하는 운동이고, 무게만 없으면 지난번 횟수를 쓴다', () => {
-  assert.equal(lastText(undefined), '처음 하는 운동')
-  assert.equal(lastText([{ weight: null, reps: 10 }, { weight: null, reps: 9 }]), '지난번 10, 9회')
+  assert.equal(lastText(undefined, 'weight'), '처음 하는 운동')
+  assert.equal(lastText([{ weight: null, reps: 10 }, { weight: null, reps: 9 }], 'weight'), '지난번 10, 9회')
+})
+
+test('시간으로 하는 운동은 초로 쓴다', () => {
+  assert.equal(lastText([{ weight: null, reps: 50 }, { weight: null, reps: 30 }], 'time'), '지난번 50, 30초')
 })

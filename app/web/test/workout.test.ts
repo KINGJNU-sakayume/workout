@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AppState, Load, Rule, SetNumbers } from '../src/domain/types.ts'
 import {
-  addMemo, changeRest, completeSet, finish, goTo, needsWeight, setNumbers, skipRest, start, stepWeight, uncheckSet, undoAdjustment, type Active,
+  addMemo, changeRest, completeSet, finish, goTo, needsWeight, repStep, setNumbers, skipRest, start, stepWeight, uncheckSet, undoAdjustment, type Active,
 } from '../src/domain/workout.ts'
 
 const began = new Date(2026, 11, 23, 19, 0)
@@ -199,4 +199,14 @@ test('끝내기를 잊으면 마지막 세트를 마친 때에 끝난 것으로 
 })
 test('메모에 그때의 운동 이름을 담는다', () => {
   assert.equal(addMemo(begin({ id: 'a' }), '아파요', ids()).memos[0].name, '운동 a')
+})
+
+test('시간으로 하는 운동은 무게를 묻지 않고, 초가 모자라면 규칙대로 줄인다', () => {
+  const a = begin({ id: 'a', load: 'time', weight: null, reps: 50, rule: { set: 1, below: 40, weight: 0, reps: 30 } })
+  assert.equal(needsWeight(a.exercises[0], set(a, 0, 0)), false)
+  assert.deepEqual([repStep('time'), repStep('bodyweight')], [5, 1])
+  const next = doSet(a, 0, 0, 35)
+  assert.equal(set(next, 0, 0).done, true)
+  assert.deepEqual([set(next, 0, 1).weight, set(next, 0, 1).reps], [null, 30])
+  assert.equal(next.adjustment!.text, '35초라서 남은 세트를 30초로 바꿨어요')
 })

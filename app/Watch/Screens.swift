@@ -1,0 +1,219 @@
+import SwiftUI
+import WorkoutCore
+
+struct RootScreen: View {
+    let model: WatchModel
+
+    var body: some View {
+        switch model.screen {
+        case .idle: IdleScreen(idle: model.idle)
+        case .lifting, .editing: LiftingScreen(model: model)
+        case .resting: RestScreen(model: model)
+        case .restOver: RestOverScreen(model: model)
+        case .finished:
+            MessageScreen(title: "모두 마쳤어요", note: "오늘 \(model.workout?.head.routineName ?? "") \(model.workout?.doneCount ?? 0)세트",
+                          button: "운동 종료", action: model.end)
+        case .interrupted:
+            MessageScreen(title: "워치 기록이 끝났어요", note: "다른 운동이 시작됐어요", button: "다시 시작", action: model.restart)
+        }
+    }
+}
+
+struct MessageScreen: View {
+    let title: String
+    let note: String
+    var button: String?
+    var action: () -> Void = {}
+
+    var body: some View {
+        WatchCanvas { u in
+            VStack(spacing: 8 * u) {
+                Text(title.keepingWords)
+                    .font(.system(size: 27 * u, weight: .bold))
+                    .lineSpacing(4 * u)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !note.isEmpty {
+                    Text(note)
+                        .font(.system(size: 17 * u, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(height: 25 * u)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .padding(.top, 34 * u)
+            Spacer(minLength: 0)
+            if let button {
+                BigButton(title: button, height: 64 * u, fontSize: 22 * u, background: .white, foreground: .ink, action: action)
+            }
+        }
+    }
+}
+
+private extension String {
+    /// 한글은 단어 중간에서 줄을 바꾸지 않는다.
+    var keepingWords: String {
+        split(separator: " ").map { $0.map(String.init).joined(separator: "\u{2060}") }.joined(separator: " ")
+    }
+}
+
+/// 받은 날이 지났으면 `오늘은`이라고 쓰지 않는다.
+struct IdleScreen: View {
+    let idle: WatchSnapshot.Idle?
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            if let idle, !idle.title.isEmpty, idle.date == localDate(context.date) {
+                MessageScreen(title: idle.title, note: idle.note)
+            } else {
+                MessageScreen(title: "폰에서 시작하세요", note: "")
+            }
+        }
+    }
+}
+
+/// 폰과 같은 꼴의 오늘 날짜.
+private func localDate(_ date: Date) -> String {
+    let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+    return String(format: "%04d-%02d-%02d", day.year!, day.month!, day.day!)
+}
+
+struct LiftingScreen: View {
+    let model: WatchModel
+    @State private var crown = 0.0
+    @FocusState private var turning: Bool
+
+    var body: some View {
+        WatchCanvas { u in
+            if let now = model.workout?.now {
+                let load = now.exercise.load
+                let weight = model.draft == nil ? now.set.weight : model.draft?.weight
+                WatchHeader(name: now.exercise.name, subtitle: "\(now.index + 1)/\(now.exercise.sets.count)세트", u: u)
+                Spacer(minLength: 0)
+                HStack(spacing: 8 * u) {
+                    if !load.weightless { tile(.weight, weight.map(weightText) ?? "–", "kg", u) }
+                    tile(.reps, "\(model.draft?.reps ?? now.set.reps)", load.unit, u)
+                }
+                Spacer(minLength: 0)
+                if model.draft != nil {
+                    HStack(spacing: 6 * u) {
+                        step("−", -1, u).accessibilityLabel("줄이기")
+                        BigButton(title: "확인", height: 64 * u, fontSize: 18 * u, radius: 28 * u, background: .watchButton, foreground: .white, action: model.confirm)
+                        step("+", 1, u).accessibilityLabel("늘리기")
+                    }
+                } else if now.needsWeight {
+                    main("무게 정하기", u) { model.edit(.weight) }
+                } else {
+                    main("세트 완료", u, model.complete)
+                }
+            }
+        }
+        .focusable(model.draft != nil)
+        .focused($turning)
+        .digitalCrownRotation($crown, from: -10_000, through: 10_000, by: 1, sensitivity: .low, isContinuous: false)
+        .onChange(of: crown.rounded()) { old, new in model.step(Int(new - old)) }
+        .onChange(of: model.draft != nil) { _, editing in turning = editing }
+    }
+
+    private func main(_ title: String, _ u: CGFloat, _ action: @escaping () -> Void) -> some View {
+        BigButton(title: title, height: 64 * u, fontSize: 22 * u, background: .watchBlue, foreground: .white, action: action)
+    }
+
+    private func step(_ title: String, _ by: Int, _ u: CGFloat) -> some View {
+        BigButton(title: title, height: 64 * u, fontSize: 32 * u, weight: .semibold, radius: 28 * u, background: .white, foreground: .ink) { model.step(by) }
+    }
+
+    private func tile(_ field: WatchModel.Field, _ value: String, _ unit: String, _ u: CGFloat) -> some View {
+        Button { model.edit(field) } label: {
+            amount(value, unit, size: 54 * u, unitSize: (unit == "kg" ? 19 : 17) * u)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.horizontal, 5 * u)
+                .frame(maxWidth: .infinity)
+                .frame(height: 84 * u)
+                .background(Color.watchTile, in: .rect(cornerRadius: 20 * u))
+                .overlay {
+                    if model.draft?.field == field { RoundedRectangle(cornerRadius: 20 * u).strokeBorder(.white, lineWidth: 3 * u) }
+                }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct RestScreen: View {
+    let model: WatchModel
+
+    var body: some View {
+        WatchCanvas { u in
+            if let workout = model.workout, let rest = model.resting, let at = workout.resting {
+                WatchHeader(name: at.exercise.name, subtitle: "\(at.index + 1)/\(at.exercise.sets.count)세트 완료", u: u)
+                Spacer(minLength: 0)
+                VStack(spacing: 6 * u) {
+                    // 운동 기록 중에는 손목을 내려도 1초마다 다시 그릴 수 있다. 시스템 타이머 글자는 그때 초를 숨긴다.
+                    // 0.02초 늦게 그려 올림한 초가 한 칸 크게 나오지 않게 한다.
+                    TimelineView(.periodic(from: rest.end.addingTimeInterval(-3600 + 0.02), by: 1)) { context in
+                        VStack(spacing: 6 * u) {
+                            Text(clock(remainingSeconds(until: rest.end, now: context.date)))
+                                .font(number(96 * u))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.restYellow)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .frame(height: 84 * u)
+                            Capsule().fill(Color.restTrack)
+                                .overlay(alignment: .leading) {
+                                    let left = rest.end.timeIntervalSince(context.date) / Double(max(rest.total, 1))
+                                    Rectangle().fill(Color.restYellow).frame(width: 180 * u * min(1, max(0, left)))
+                                }
+                                .clipShape(.capsule)
+                                .frame(width: 180 * u, height: 6 * u)
+                        }
+                    }
+                    Text(workout.nextText)
+                        .font(.system(size: 16 * u, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(height: 24 * u)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 8 * u) {
+                    BigButton(title: "+10초", height: 52 * u, fontSize: 17 * u, weight: .semibold,
+                              background: .watchButton, foreground: .white, action: model.extendRest)
+                    BigButton(title: "건너뛰기", height: 52 * u, fontSize: 17 * u,
+                              background: .restYellow, foreground: .ink, action: model.skipRest)
+                }
+            }
+        }
+    }
+
+    private func clock(_ seconds: Int) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+struct RestOverScreen: View {
+    let model: WatchModel
+
+    var body: some View {
+        WatchCanvas(background: .restYellow, top: 40) { u in
+            Group {
+                Text("다음 세트")
+                    .font(.system(size: 30 * u, weight: .bold))
+                    .frame(height: 40 * u)
+                Spacer(minLength: 0)
+                if let now = model.workout?.now {
+                    HStack(alignment: .firstTextBaseline, spacing: 12 * u) {
+                        if !now.exercise.load.weightless { amount(now.set.weight.map(weightText) ?? "–", "kg", size: 58 * u, unitSize: 20 * u) }
+                        amount("\(now.set.reps)", now.exercise.load.unit, size: 58 * u, unitSize: 18 * u)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .frame(height: 60 * u)
+                }
+                Spacer(minLength: 0)
+                BigButton(title: "확인", height: 56 * u, fontSize: 19 * u, background: .ink, foreground: .white, action: model.dismissRestOver)
+            }
+            .foregroundStyle(Color.ink)
+        }
+    }
+}

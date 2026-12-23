@@ -19,13 +19,17 @@ test('제목과 숫자', () => {
   assert.equal(historyStats(record), '48분, 4세트, 1,357.5kg')
   assert.equal(historyStats({ ...record, exercises: [record.exercises[1]] }), '48분, 1세트')
   assert.equal(historyStats({ ...record, exercises: [] }), '48분')
+  assert.equal(historyStats({ ...record, endedAt: record.startedAt, exercises: [record.exercises[1]] }), '1세트')
 })
 
 test('메모는 그 운동 아래에 모두 두고, 세트를 하지 않은 운동의 메모도 남긴다', () => {
-  assert.deepEqual(historyRows(record), [
+  const held: RecordFile = { ...record, exercises: [...record.exercises,
+    { exerciseId: 'd', name: '버티기', load: 'time', sets: [{ id: '5', weight: null, reps: 50 }, { id: '6', weight: null, reps: 30 }] }] }
+  assert.deepEqual(historyRows(held), [
     { name: '스쿼트', numbers: '100×12, 22.5×7', memos: ['하나', '둘'] },
     { name: '푸시업', numbers: '10회', memos: [] },
     { name: '도움', numbers: '25×8', memos: [] },
+    { name: '버티기', numbers: '50초, 30초', memos: [] },
     { name: 'z 이름', numbers: '', memos: ['안 한 운동'] },
   ])
 })

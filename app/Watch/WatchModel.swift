@@ -1,0 +1,296 @@
+import Foundation
+import Observation
+import WatchConnectivity
+import WatchKit
+import WorkoutCore
+
+/// 화면이 보는 것. 폰에서 받고, 워치에서 한 것을 파일에 쓴 뒤 폰에 보낸다.
+@MainActor @Observable
+final class WatchModel: NSObject {
+    enum Screen: Equatable { case idle, lifting, editing, resting, restOver, finished, interrupted }
+    enum Field { case weight, reps }
+    struct Draft: Equatable {
+        let setId: String
+        var field: Field
+        var weight: Double?
+        var reps: Int
+    }
+
+    private(set) var workout: WatchWorkout?
+    private(set) var idle: WatchSnapshot.Idle?
+    private(set) var resting: WatchWorkout.Rest?
+    private(set) var draft: Draft?
+    private var restOver = false
+    private var interrupted = false
+
+    @ObservationIgnored private var box: WatchBox
+    @ObservationIgnored private let recorder = Recorder()
+    /// 재고 있는 운동. 폰이 깨워서 시작했으면 다음 모습이 올 때까지 모른다.
+    @ObservationIgnored private var recordedId: String?
+    @ObservationIgnored private var recording: Task<Void, Never>?
+    @ObservationIgnored private var seenRest: WatchWorkout.Rest?
+    @ObservationIgnored private var haptic: Task<Void, Never>?
+    /// 하던 운동에서 마친 세트의 수. 끝난 뒤 건강 앱에 남길지 정한다.
+    @ObservationIgnored private var doneCount = 0
+    @ObservationIgnored private var sending: Task<Void, Never>?
+    @ObservationIgnored private var shown = (screen: Screen.idle, at: Date.distantPast)
+
+    override init() {
+        let directory = URL.applicationSupportDirectory.appending(path: "workout")
+        // 폴더를 만들 수 없으면 체크를 지킬 수 없다. 임시 폴더로라도 열어 화면은 보이게 한다.
+        box = (try? WatchBox(directory: directory)) ?? (try! WatchBox(directory: .temporaryDirectory.appending(path: "workout")))
+        super.init()
+        recorder.onInterrupted = { [weak self] in self?.recordingStopped() }
+        refresh()
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    var screen: Screen {
+        guard let workout else { return .idle }
+        if interrupted { return .interrupted }
+        if workout.isFinished { return .finished }
+        if resting != nil { return .resting }
+        if restOver { return .restOver }
+        return draft == nil ? .lifting : .editing
+    }
+
+    // MARK: 버튼
+
+    func complete() { act { try $0.complete(now: Date()) } }
+    func extendRest() { act { try $0.extendRest(by: 10, now: Date()) } }
+    func skipRest() { act { try $0.skipRest(now: Date()) } }
+    func end() { act { try $0.end(now: Date()) } }
+    func dismissRestOver() {
+        guard allowsPress else { return }
+        restOver = false
+        changed()
+    }
+
+    /// 누른 칸을 고친다. 같은 칸을 다시 누르면 정한 것으로 돌아간다.
+    func edit(_ field: Field) {
+        guard allowsPress, let now = workout?.now else { return }
+        if draft?.field == field { return confirm() }
+        var next = draft ?? Draft(setId: now.set.id, field: field, weight: now.set.weight, reps: now.set.reps)
+        next.field = field
+        // 비어 있으면 20kg에서 시작한다.
+        if field == .weight, next.weight == nil { next.weight = 20 }
+        draft = next
+        changed()
+    }
+
+    func step(_ by: Int) {
+        guard let now = workout?.now, var next = draft else { return }
+        switch next.field {
+        case .weight: next.weight = max(0, (next.weight ?? 20) + Double(by) * now.exercise.step)
+        case .reps: next.reps = max(1, next.reps + by * now.exercise.load.repStep)
+        }
+        draft = next
+    }
+
+    func confirm() {
+        guard allowsPress, let draft else { return }
+        self.draft = nil
+        act { try $0.setNumbers(weight: draft.weight, reps: draft.reps, now: Date()) }
+    }
+
+    /// 다른 운동 때문에 끝난 기록을 다시 시작한다.
+    func restart() {
+        guard allowsPress else { return }
+        interrupted = false
+        changed()
+        startRecording()
+    }
+
+    /// 화면이 바뀐 직후의 두 번째 누름은 받지 않는다. `세트 완료` 자리에 `건너뛰기`가 온다.
+    private var allowsPress: Bool { Date().timeIntervalSince(shown.at) > 0.4 }
+
+    /// 파일에 쓰지 못하면 화면도 바뀌지 않는다.
+    private func act(_ change: (inout WatchBox) throws -> Void) {
+        guard allowsPress else { return }
+        do { try change(&box) } catch { return }
+        refresh()
+        updateRecording()
+        send()
+    }
+
+    // MARK: 받은 것과 화면
+
+    private func receive(_ text: String) {
+        guard let snapshot = try? JSONDecoder().decode(WatchSnapshot.self, from: Data(text.utf8)), box.receive(snapshot) else { return }
+        refresh()
+        updateRecording()
+    }
+
+    private func refresh() {
+        if box.workout?.head.id != workout?.head.id { interrupted = false }
+        if let workout { doneCount = workout.doneCount }
+        workout = box.workout
+        idle = box.idle
+        if draft != nil, draft?.setId != workout?.now?.set.id { draft = nil }
+        followRest()
+        changed()
+    }
+
+    private func changed() {
+        if shown.screen != screen { shown = (screen, Date()) }
+    }
+
+    private func followRest() {
+        let rest = workout?.rest
+        guard rest != seenRest else { return }
+        seenRest = rest
+        haptic?.cancel()
+        restOver = false
+        resting = rest.flatMap { $0.end > Date() ? $0 : nil }
+        guard let resting else { return }
+        haptic = Task { [weak self] in
+            while resting.end > Date() {
+                try? await Task.sleep(for: .seconds(resting.end.timeIntervalSinceNow), tolerance: .zero)
+                if Task.isCancelled { return }
+            }
+            await self?.restEnded(resting)
+        }
+    }
+
+    private func restEnded(_ rest: WatchWorkout.Rest) async {
+        guard resting == rest else { return }
+        resting = nil
+        restOver = true
+        changed()
+        // 앱이 멈춰 있다가 늦게 깨어난 것이면 진동하지 않는다.
+        guard Date().timeIntervalSince(rest.end) < 2 else { return }
+        for count in 1...3 {
+            if count > 1 { try? await Task.sleep(for: .seconds(1), tolerance: .zero) }
+            guard !Task.isCancelled, restOver else { return }
+            WKInterfaceDevice.current().play(.notification)
+        }
+    }
+
+    // MARK: 운동 기록
+
+    /// 폰의 `startWatchApp`이 깨웠다.
+    func startedByPhone() {
+        interrupted = false
+        recordedId = nil
+        startRecording()
+    }
+
+    func recover() {
+        run { [self] in
+            await recorder.recover()
+            recordedId = workout?.head.id
+        }
+    }
+
+    /// 운동 중에 워치 앱을 직접 열어도 이어서 잰다.
+    func becameActive() {
+        if workout != nil, !recorder.isRecording, !interrupted { startRecording() }
+        send()
+    }
+
+    private func updateRecording() {
+        let (id, saving) = (workout?.head.id, doneCount > 0)
+        run { [self] in
+            if recorder.isRecording, id == nil || (recordedId != nil && recordedId != id) {
+                await recorder.end(saving: saving)
+                recordedId = nil
+            }
+            if recorder.isRecording { recordedId = id }
+            else if id != nil, !interrupted, WKApplication.shared().applicationState == .active { await start() }
+        }
+    }
+
+    private func startRecording() { run { [self] in await start() } }
+
+    private func start() async {
+        try? await recorder.start()
+        if recorder.isRecording, recordedId == nil { recordedId = workout?.head.id }
+        report()
+    }
+
+    /// 시작과 끝내기가 겹치지 않게 차례로 한다.
+    private func run(_ work: @escaping @MainActor () async -> Void) {
+        let before = recording
+        recording = Task {
+            await before?.value
+            await work()
+        }
+    }
+
+    private func recordingStopped() {
+        guard workout != nil else { return }
+        interrupted = true
+        changed()
+        report()
+    }
+
+    // MARK: 폰에 보내기
+
+    private var status: [String: Any] { ["recording": recorder.isRecording, "interrupted": interrupted] }
+
+    private func report() {
+        guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
+        WCSession.default.sendMessage(status, replyHandler: nil) { @Sendable _ in }
+    }
+
+    /// 폰이 파일에 썼다고 답할 때까지 다시 보낸다. 같은 체크는 폰이 한 번만 넣는다.
+    private func send() {
+        sending?.cancel()
+        guard !box.outgoing.isEmpty else { return }
+        sending = Task { [weak self] in
+            while !Task.isCancelled, let self, !self.box.outgoing.isEmpty {
+                self.sendOnce()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    private func sendOnce() {
+        guard WCSession.default.activationState == .activated, let data = try? JSONEncoder().encode(box.outgoing) else { return }
+        let events = ["events": String(decoding: data, as: UTF8.self)]
+        if WCSession.default.isReachable {
+            WCSession.default.sendMessage(status.merging(events) { $1 }, replyHandler: nil) { @Sendable _ in }
+        } else {
+            // 앱을 닫아도 연결되면 시스템이 보낸다. 늘 전체를 보내므로 마지막 것만 둔다.
+            let queued = WCSession.default.outstandingUserInfoTransfers
+            if queued.contains(where: { $0.userInfo["events"] as? String == events["events"] }) { return }
+            queued.forEach { $0.cancel() }
+            WCSession.default.transferUserInfo(events)
+        }
+    }
+}
+
+extension WatchModel: WCSessionDelegate {
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        let text = session.receivedApplicationContext["snapshot"] as? String
+        Task { @MainActor in
+            if let text { self.receive(text) }
+            self.report()
+            self.send()
+        }
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        Task { @MainActor in
+            self.report()
+            self.send()
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+        guard let text = context["snapshot"] as? String else { return }
+        Task { @MainActor in self.receive(text) }
+    }
+
+    nonisolated func session(
+        _ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void
+    ) {
+        let text = message["snapshot"] as? String
+        nonisolated(unsafe) let reply = replyHandler
+        Task { @MainActor in
+            if let text { self.receive(text) }
+            reply(self.status)
+        }
+    }
+}

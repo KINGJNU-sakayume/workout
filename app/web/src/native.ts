@@ -1,3 +1,5 @@
+import type { WatchBatch } from './domain/watch.ts'
+
 /** Swift에 부탁하는 일. 브라우저와 테스트에서는 가짜를 쓴다. */
 export interface Native {
   readAll(): Promise<Record<string, unknown>>
@@ -12,4 +14,15 @@ export interface Native {
   share(pngBase64: string): Promise<void>
   savePhoto(pngBase64: string): Promise<'saved' | 'denied'>
   openSettings(): Promise<void>
+}
+
+export type WatchStatus = { reachable: boolean; recording: boolean; /** 다른 운동이 시작돼 워치 기록이 끝났다. */ interrupted: boolean }
+
+export interface WatchNative {
+  /** 워치 앱을 깨워 운동 기록을 시작한다. */
+  startWatch(): Promise<void>
+  /** 늘 전체를 보낸다. 끊겨 있으면 마지막 것만 나중에 간다. */
+  sendWatch(text: string): Promise<void>
+  /** `receive`가 끝날 때까지 폰이 앱을 재우지 않는다. */
+  onWatch(receive: (batches: WatchBatch[]) => Promise<void>, status: (status: WatchStatus) => void): void
 }

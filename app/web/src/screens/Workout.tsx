@@ -1,23 +1,26 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lastSets } from '../domain/numbers.ts'
 import { clock, lastText, pastMemo, withObject } from '../domain/text.ts'
-import type { RecordFile } from '../domain/types.ts'
+import { unitOf, weightless, type Load, type RecordFile } from '../domain/types.ts'
 import {
   changeRest, completeSet, goTo, isFinished, isResting, needsWeight, nextSet, setNumbers, skipRest, uncheckSet, undoAdjustment,
   type Active, type ActiveExercise, type ActiveSet,
 } from '../domain/workout.ts'
 import type { Store } from '../store.ts'
+import type { WatchLink } from '../watch.ts'
 import { PadPanel, RestPanel, WorkPanel, type PadKind } from '../ui/Panels.tsx'
 import { Check, Down, Notice, useNow, useScreen } from '../ui/parts.tsx'
 import { Memo } from './Memo.tsx'
 import { Order } from './Order.tsx'
 
-type Props = { store: Store; now: () => Date; onEnd: (record: RecordFile | null) => void; opened?: 'order' | 'end' | 'memo' }
+type Props = { store: Store; watch: WatchLink; now: () => Date; onEnd: (record: RecordFile | null) => void; opened?: 'order' | 'end' | 'memo' }
 
-export function Workout({ store, now, onEnd, opened }: Props) {
+export function Workout({ store, watch, now, onEnd, opened }: Props) {
   const [sheet, setSheet] = useState<'order' | 'end' | 'memo' | null>(opened ?? null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const a = store.active!
+  // 쓰는 동안 워치에서 다음 운동으로 넘어가도 메모는 처음 연 운동에 붙는다.
+  const [memoFor, setMemoFor] = useState(a.current)
   const id = a.exercises[a.current].exercise.id
   const close = () => setSheet(null)
   // 저장하지 못한 세트가 있으면 운동 화면으로 돌아가 알린다.
@@ -27,20 +30,21 @@ export function Workout({ store, now, onEnd, opened }: Props) {
     else onEnd(record)
   }
   if (sheet === 'memo') {
-    return <Memo store={store} now={now} draft={drafts[id] ?? ''} onDraft={(text) => setDrafts({ ...drafts, [id]: text })} onClose={close} />
+    const memoId = a.exercises[memoFor].exercise.id
+    return <Memo store={store} watch={watch} now={now} index={memoFor} draft={drafts[memoId] ?? ''} onDraft={(text) => setDrafts({ ...drafts, [memoId]: text })} onClose={close} />
   }
   if (sheet) {
     return <Order a={a} now={now} confirming={sheet === 'end'} onConfirm={(yes) => setSheet(yes ? 'end' : 'order')} onEnd={() => void end()} onClose={close}
       onSelect={(index) => { store.updateActive(goTo(a, index)); close() }} />
   }
-  return <Progress key={id} store={store} now={now} onOrder={() => setSheet('order')} onMemo={() => setSheet('memo')} onEnd={() => void end()} />
+  return <Progress key={id} store={store} watch={watch} now={now} onOrder={() => setSheet('order')} onMemo={() => { setMemoFor(a.current); setSheet('memo') }} onEnd={() => void end()} />
 }
 
 const barClass = (a: Active, e: ActiveExercise, i: number) =>
   isFinished(e) ? 'finished' : i === a.current ? 'now' : e.sets.some((s) => s.done) ? 'partial' : ''
 
-function Progress({ store, now, onOrder, onMemo, onEnd }: {
-  store: Store; now: () => Date; onOrder: () => void; onMemo: () => void; onEnd: () => void
+function Progress({ store, watch, now, onOrder, onMemo, onEnd }: {
+  store: Store; watch: WatchLink; now: () => Date; onOrder: () => void; onMemo: () => void; onEnd: () => void
 }) {
   const [pastOpen, setPastOpen] = useState(false)
   const [pad, setPad] = useState<{ setId: string; kind: PadKind } | null>(null)
@@ -84,7 +88,7 @@ function Progress({ store, now, onOrder, onMemo, onEnd }: {
         <div class="bars">{a.exercises.map((x, i) => <div key={x.exercise.id} class={barClass(a, x, i)} />)}</div>
         <h1>{e.exercise.name}</h1>
         <div class="about">
-          <span>{(last || e.exercise.load !== 'bodyweight') && lastText(last)}</span>
+          <span>{(last || !weightless(e.exercise.load)) && lastText(last, e.exercise.load)}</span>
           {pastOpen ? <button class="text" onClick={() => setPastOpen(false)}>세트 보기</button>
             : <button class="text" onClick={onMemo}>메모</button>}
         </div>
@@ -101,18 +105,18 @@ function Progress({ store, now, onOrder, onMemo, onEnd }: {
           )}
           <div class="rows scroll" ref={list}>
             {e.sets.map((set, i) => (
-              <SetRow key={set.id} set={set} weighted={e.exercise.load !== 'bodyweight'} unsaved={store.unsaved.has(set.id)}
+              <SetRow key={set.id} set={set} load={e.exercise.load} unsaved={store.unsaved.has(set.id)}
                 state={set.done ? 'done' : i !== at ? 'later' : resting ? 'next' : 'now'}
                 onPress={() => (set.done ? update(uncheckSet(a, set.id)) : complete(set))} />
             ))}
             {memo && <div class="memo-line line">메모: {memo.text}</div>}
           </div>
-          <Alerts store={store} e={e} />
+          <Alerts store={store} watch={watch} e={e} />
           <div class="gap" />
         </>}
       </div>
       {padSet ? (
-        <PadPanel key={`${padSet.id} ${pad.kind}`} kind={pad.kind} value={padSet[pad.kind]} onClose={() => setPad(null)}
+        <PadPanel key={`${padSet.id} ${pad.kind}`} load={e.exercise.load} kind={pad.kind} value={padSet[pad.kind]} onClose={() => setPad(null)}
           onConfirm={(value) => { update(setNumbers(a, padSet.id, { weight: padSet.weight, reps: padSet.reps, [pad.kind]: value })); setPad(null) }} />
       ) : allDone ? (
         <div class="panel ink"><h2>오늘 {withObject(a.routineName)} 모두 마쳤어요</h2><button class="primary" onClick={onEnd}>운동 종료</button></div>
@@ -130,9 +134,10 @@ function Progress({ store, now, onOrder, onMemo, onEnd }: {
 const labels = { done: '완료', now: '지금', next: '다음', later: '예정' }
 const classes = { done: 'done', now: 'now', next: 'next-up', later: '' }
 
-function SetRow({ set, state, weighted, unsaved, onPress }: {
-  set: ActiveSet; state: keyof typeof labels; weighted: boolean; unsaved: boolean; onPress: () => void
+function SetRow({ set, state, load, unsaved, onPress }: {
+  set: ActiveSet; state: keyof typeof labels; load: Load; unsaved: boolean; onPress: () => void
 }) {
+  const weighted = !weightless(load)
   const label = unsaved ? '저장 안 됨' : labels[state]
   return (
     <div class={`row ${unsaved ? 'unsaved' : classes[state]} ${weighted ? '' : 'two'}`} onClick={state === 'done' ? onPress : undefined}>
@@ -140,14 +145,16 @@ function SetRow({ set, state, weighted, unsaved, onPress }: {
         <i>{state === 'done' && <Check />}</i>
       </button>
       {weighted && <span class="num">{set.weight ?? '–'}<span class="kg"> kg</span></span>}
-      <span class="num">{set.reps}<span> 회</span></span>
+      <span class="num">{set.reps}<span> {unitOf(load)}</span></span>
       <b>{label}</b>
     </div>
   )
 }
 
 /** 한 번에 하나만 보여준다. 해야 할 일이 바뀐 것보다 먼저다. */
-function Alerts({ store, e }: { store: Store; e: ActiveExercise }) {
+function Alerts({ store, watch, e }: { store: Store; watch: WatchLink; e: ActiveExercise }) {
+  const [, redraw] = useState(0)
+  useEffect(() => watch.subscribe(() => redraw((n) => n + 1)), [watch])
   const a = store.active!
   if (store.unsaved.size > 0) {
     const [first] = store.unsaved
@@ -156,8 +163,12 @@ function Alerts({ store, e }: { store: Store; e: ActiveExercise }) {
       {store.unsaved.size > 1 ? `세트 ${store.unsaved.size}개를 폰에 저장하지 못했어요.` : `${number}세트를 폰에 저장하지 못했어요. 앱을 닫지 마세요.`}
     </Notice>
   }
+  if (watch.link === 'ended') {
+    return <Notice must button="다시 시작" onPress={() => watch.restart()}>다른 운동이 시작돼 워치 기록이 끝났어요. 세트는 남아 있어요.</Notice>
+  }
   if (a.adjustment?.exerciseId === e.exercise.id) {
     return <Notice button="되돌리기" onPress={() => store.updateActive(undoAdjustment(a))}>{a.adjustment.text}</Notice>
   }
+  if (watch.link === 'lost') return <Notice>워치와 연결이 끊겼어요.{(store.state.restAlarm ?? true) && ' 다 쉬면 폰이 알려드려요.'}</Notice>
   return null
 }

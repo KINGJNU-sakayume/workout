@@ -1,6 +1,7 @@
 import type { AppState } from './domain/types.ts'
 import { mount } from './main.tsx'
-import type { Native } from './native.ts'
+import type { WatchBatch } from './domain/watch.ts'
+import type { Native, WatchNative, WatchStatus } from './native.ts'
 import seed from './seed.json'
 
 type Handler = { postMessage(message: unknown): Promise<unknown> }
@@ -8,7 +9,7 @@ const swift = (window as unknown as { webkit: { messageHandlers: { workout: Hand
 const ask = (type: string, values: object = {}) => swift.postMessage({ type, ...values })
 
 /** 파일 내용은 글로 주고받아 숫자나 빈 값이 바뀌지 않게 한다. */
-const native: Native = {
+const native: Native & WatchNative = {
   async readAll() {
     const files = await ask('readAll') as Record<string, string>
     return Object.fromEntries(Object.entries(files).map(([name, text]) => [name, JSON.parse(text)]))
@@ -21,6 +22,15 @@ const native: Native = {
   async share(png) { await ask('share', { png }) },
   async savePhoto(png) { return await ask('savePhoto', { png }) as 'saved' | 'denied' },
   async openSettings() { await ask('openSettings') },
+  async startWatch() { await ask('startWatch') },
+  async sendWatch(text) { await ask('sendWatch', { text }) },
+  onWatch(receive, status) {
+    Object.assign(window, {
+      fromWatch: (text: string) => receive(JSON.parse(text) as WatchBatch[]),
+      watchStatus: (s: WatchStatus) => status(s),
+    })
+    void ask('watchReady')
+  },
 }
 
 void mount(native, () => new Date(), seed as AppState)

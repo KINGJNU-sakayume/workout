@@ -7,6 +7,6 @@ let package = Package(
     products: [.library(name: "WorkoutCore", targets: ["WorkoutCore"])],
     targets: [
         .target(name: "WorkoutCore"),
-        .testTarget(name: "WorkoutCoreTests", dependencies: ["WorkoutCore"]),
+        .testTarget(name: "WorkoutCoreTests", dependencies: ["WorkoutCore"], resources: [.copy("watch-cases.json")]),
     ]
 )

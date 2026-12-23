@@ -1,7 +1,10 @@
 import type { Schedule } from '../../../../packages/schedule/src/schedule.ts'
 
 /** 도와주는 무게(assist)는 숫자가 클수록 쉽다. 화면에는 표시하지 않는다. */
-export type Load = 'weight' | 'assist' | 'bodyweight'
+export type Load = 'weight' | 'assist' | 'bodyweight' | 'time'
+/** 무게 칸이 없는 운동. 시간으로 하는 운동은 횟수 자리에 초를 담는다. */
+export const weightless = (load: Load) => load === 'bodyweight' || load === 'time'
+export const unitOf = (load: Load) => (load === 'time' ? '초' : '회')
 export type Exercise = { id: string; name: string; part: string; load: Load; step: number; video?: string }
 export type RoutineItem = { exerciseId: string; sets: number; reps: number; weight: number | null; rest: number }
 export type Routine = { id: string; name: string; items: RoutineItem[] }
@@ -39,6 +42,8 @@ export type RecordFile = {
   turnBefore?: string | null
   /** 건강 앱에서 가져온 러닝. */
   imported?: true
+  /** 이미 넣은 워치의 체크. */
+  watchEvents?: string[]
 }
 
 /** 하나라도 했을 때만 마친 것이다. 메모만 남긴 날은 차례도 넘기지 않는다. */

@@ -1,6 +1,6 @@
 // 운동을 시작해서 끝낼 때까지의 규칙. 저장과 화면은 모른다.
 import { todayExercises } from './numbers.ts'
-import type { AppState, DoneExercise, Exercise, Memo, RecordFile, Rule, SetNumbers } from './types.ts'
+import { unitOf, weightless, type AppState, type DoneExercise, type Exercise, type Memo, type RecordFile, type Rule, type SetNumbers } from './types.ts'
 
 export type ActiveSet = SetNumbers & { id: string; done: boolean; doneAt?: number }
 export type ActiveExercise = { exercise: Exercise; sets: ActiveSet[]; rest: number; rule?: Rule; note?: string }
@@ -21,6 +21,8 @@ export type Active = {
   memos: Memo[]
   rest?: Rest
   adjustment?: Adjustment
+  /** 이미 넣은 워치의 체크. */
+  watchEvents?: string[]
 }
 
 export function localDate(d: Date): string {
@@ -52,7 +54,10 @@ export const isFinished = (e: ActiveExercise) => e.sets.every((s) => s.done)
 export const nextSet = (e: ActiveExercise) => e.sets.findIndex((s) => !s.done)
 
 /** 무게를 정해야 마칠 수 있는 세트. 맨몸은 원래 무게가 없다. */
-export const needsWeight = (e: ActiveExercise, set: ActiveSet) => e.exercise.load !== 'bodyweight' && set.weight === null
+export const needsWeight = (e: ActiveExercise, set: ActiveSet) => !weightless(e.exercise.load) && set.weight === null
+
+/** −와 +가 한 번에 바꾸는 횟수나 초. */
+export const repStep = (load: Exercise['load']) => (load === 'time' ? 5 : 1)
 
 const FIRST_WEIGHT = 20
 /** 비어 있으면 −와 + 모두 20kg에서 시작한다. */
@@ -70,7 +75,7 @@ function find(a: Active, setId: string): { exercise: number; set: number } | und
 }
 
 function isEasier(load: Exercise['load'], to: SetNumbers, from: SetNumbers): boolean {
-  if (load !== 'bodyweight' && from.weight !== null && to.weight !== null && to.weight !== from.weight) {
+  if (!weightless(load) && from.weight !== null && to.weight !== null && to.weight !== from.weight) {
     return load === 'assist' ? to.weight > from.weight : to.weight < from.weight
   }
   return to.reps < from.reps
@@ -80,14 +85,15 @@ function adjust(a: Active, index: number, setIndex: number): Active {
   const { exercise, sets, rule } = a.exercises[index]
   if (!rule || rule.set !== setIndex + 1 || sets[setIndex].reps >= rule.below) return a
   const left = sets.filter((s) => !s.done)
-  const to: SetNumbers = { weight: exercise.load === 'bodyweight' ? null : rule.weight, reps: rule.reps }
+  const to: SetNumbers = { weight: weightless(exercise.load) ? null : rule.weight, reps: rule.reps }
   if (left.length === 0 || !left.every((s) => isEasier(exercise.load, to, s))) return a
-  const target = to.weight === null ? `${to.reps}회` : `${to.weight}kg ${to.reps}회`
+  const unit = unitOf(exercise.load)
+  const target = `${to.weight === null ? '' : `${to.weight}kg `}${to.reps}${unit}`
   return {
     ...withSets(a, index, (all) => all.map((s) => (s.done ? s : { ...s, ...to }))),
     adjustment: {
       exerciseId: exercise.id, bySetId: sets[setIndex].id, before: left,
-      text: `${sets[setIndex].reps}회라서 남은 세트를 ${target}로 바꿨어요`,
+      text: `${sets[setIndex].reps}${unit}라서 남은 세트를 ${target}로 바꿨어요`,
     },
   }
 }
@@ -105,6 +111,17 @@ export function completeSet(a: Active, setId: string, now: number): Active {
   // 운동을 마치면 목록 위에서부터 끝내지 않은 첫 운동으로 간다.
   const current = isFinished(next.exercises[at.exercise]) ? unfinished : next.current
   return { ...next, current, rest: { setId, endsAt: now + total * 1000, total } }
+}
+
+/** 차례가 아닌 세트를 늦게 마친 것으로 적는다. 하던 운동과 쉬는 시간은 그대로 둔다. */
+export function markDone(a: Active, setId: string, now: number): Active {
+  const at = find(a, setId)
+  if (!at) return a
+  const next = withSets(a, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: true, doneAt: now } : s)))
+  const unfinished = next.exercises.findIndex((e) => !isFinished(e))
+  if (unfinished < 0) return skipRest(next)
+  const finishedNow = at.exercise === a.current && isFinished(next.exercises[a.current])
+  return finishedNow ? { ...next, current: unfinished } : next
 }
 
 export function uncheckSet(a: Active, setId: string): Active {
@@ -152,10 +169,10 @@ export function skipRest(a: Active): Active {
   return next
 }
 
-/** 지금 운동에 붙인다. 몇 세트 뒤였는지와 그 세트의 숫자는 여기서 넣는다. */
-export function addMemo(a: Active, text: string, newId: () => string): Active {
+/** 운동 하나에 붙인다. 몇 세트 뒤였는지와 그 세트의 숫자는 여기서 넣는다. */
+export function addMemo(a: Active, text: string, newId: () => string, index = a.current): Active {
   if (!text.trim()) return a
-  const { exercise, sets } = a.exercises[a.current]
+  const { exercise, sets } = a.exercises[index]
   const done = sets.filter((s) => s.done)
   const last = done.at(-1)
   return { ...a, memos: [...a.memos, {
@@ -178,5 +195,6 @@ export function finish(a: Active, now: Date): RecordFile | null {
   return {
     id: a.id, kind: 'routine', routineId: a.routineId, routineName: a.routineName, date: a.date,
     startedAt: a.startedAt, endedAt: endedAt.toISOString(), gym: a.gym, exercises, memos: a.memos,
+    ...(a.watchEvents ? { watchEvents: a.watchEvents } : {}),
   }
 }

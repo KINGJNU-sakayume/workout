@@ -5,7 +5,7 @@ import {
   addMemo, completeSet, finish, goTo, needsWeight, nextSet, setNumbers, skipRest, start, type Active,
 } from '../src/domain/workout.ts'
 import { mount } from '../src/main.tsx'
-import type { Native } from '../src/native.ts'
+import type { Native, WatchNative, WatchStatus } from '../src/native.ts'
 import seedFile from '../src/seed.json'
 
 const [scene, live] = location.hash.slice(1).split(',')
@@ -99,6 +99,7 @@ switch (scene) {
     break
   }
   case 'save-fail': active = first(); broken = 'write'; break
+  case 'watch-lost': case 'watch-ended': active = complete(first()); break
   case 'all-done': active = all(); break
   case 'order': active = first(); options = { opened: 'order' }; break
   case 'moved': active = goTo(skipRest(first()), 3); options = { opened: 'order' }; break
@@ -166,7 +167,11 @@ if (tabs[scene]) {
   state.schedule = { ...state.schedule, countedRecordIds: records.map((r) => r.id) }
 }
 
-const native: Native = {
+const link: Record<string, WatchStatus> = {
+  'watch-lost': { reachable: false, recording: true, interrupted: false },
+  'watch-ended': { reachable: true, recording: false, interrupted: true },
+}
+const native: Native & WatchNative = {
   async readAll() {
     return { state, ...(active ? { active } : {}), ...Object.fromEntries(records.map((r) => [`records/${r.id}`, r])) }
   },
@@ -178,6 +183,12 @@ const native: Native = {
   async share() {},
   async savePhoto() { return photo },
   async openSettings() {},
+  async startWatch() { console.log('워치 시작') },
+  async sendWatch() {},
+  onWatch(receive, status) {
+    Object.assign(window, { fromWatch: receive })
+    if (link[scene]) setTimeout(() => { status({ reachable: true, recording: true, interrupted: false }); status(link[scene]) })
+  },
 }
 
 void mount(native, now, seed, options).then((store) => {

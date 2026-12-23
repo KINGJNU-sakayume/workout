@@ -30,8 +30,9 @@ export const Down = () => (
   </svg>
 )
 
-export function Notice({ must, button, onPress, children }: { must?: boolean; button: string; onPress: () => void; children: ComponentChildren }) {
-  return <div role="status" class={must ? 'notice must' : 'notice'}><span>{children}</span><button onClick={onPress}>{button}</button></div>
+/** 버튼이 없으면 알아둘 것이다. */
+export function Notice({ must, button, onPress, children }: { must?: boolean; button?: string; onPress?: () => void; children: ComponentChildren }) {
+  return <div role="status" class={must ? 'notice must' : button ? 'notice' : 'notice know'}><span>{children}</span>{button && <button onClick={onPress}>{button}</button>}</div>
 }
 
 /** 왼쪽 위의 돌아가기. 폼 안에서도 폼을 보내지 않는다. */

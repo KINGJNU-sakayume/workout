@@ -3,6 +3,7 @@ import { changeDay, complete, type DayPlan } from '../../../packages/schedule/sr
 import { isCompleted, type AppState, type RecordFile } from './domain/types.ts'
 import { openFrom } from './domain/calendar.ts'
 import { activityOf } from './domain/today.ts'
+import { addToRecord, applyWatch, recordOf, type WatchBatch } from './domain/watch.ts'
 import { addMemo, finish, localDate, start, type Active } from './domain/workout.ts'
 import { isActive, isRecord, isState } from './files.ts'
 import type { Native } from './native.ts'
@@ -92,11 +93,11 @@ export class Store {
   }
 
   /** 폰에 쓴 뒤에만 참이다. 실패하면 메모는 들어가지 않고, 쓰던 글은 화면이 들고 있는다. */
-  saveMemo(text: string): Promise<boolean> {
+  saveMemo(text: string, exercise?: number): Promise<boolean> {
     return this.inTurn(async () => {
       if (!this.active) return false
       const base = this.active
-      const withMemo = addMemo(base, text, newId)
+      const withMemo = addMemo(base, text, newId, exercise)
       if (withMemo === base) return false
       try {
         await this.native.write('active', withMemo)
@@ -116,17 +117,17 @@ export class Store {
   }
 
   /** 기록, 차례, 하던 운동 지우기 순서로 쓴다. 어디서 꺼져도 다시 열 때 이어서 한다. */
-  finishWorkout(): Promise<RecordFile | null | 'unsaved'> {
-    return this.ending ??= this.end().finally(() => { this.ending = undefined })
+  finishWorkout(at = this.now()): Promise<RecordFile | null | 'unsaved'> {
+    return this.ending ??= this.end(at).finally(() => { this.ending = undefined })
   }
 
   /** 폰에 없는 세트가 있으면 끝내지 않는다. 끝낸 뒤에는 저장 안 됨을 알릴 곳이 없다. */
-  private async end(): Promise<RecordFile | null | 'unsaved'> {
+  private async end(at: Date): Promise<RecordFile | null | 'unsaved'> {
     if (this.pending.has('active')) await this.flush()
     if (this.unsaved.size > 0) return 'unsaved'
     if (!this.active) return null
     const { planId } = this.active
-    const record = finish(this.active, this.now())
+    const record = finish(this.active, at)
     if (record) {
       this.records = [...this.records, record]
       this.put(`records/${record.id}`, record)
@@ -137,6 +138,30 @@ export class Store {
     }
     this.changed()
     return record
+  }
+
+  /** 워치에서 한 체크를 넣고, 폰에 쓴 것의 번호를 돌려준다. 나머지는 워치가 다시 보낸다. */
+  async fromWatch({ workout, events }: WatchBatch): Promise<string[]> {
+    const mine = events.filter((e) => e.type !== 'end')
+    if (mine.length === 0) return []
+    if (this.active?.id === workout.id) this.updateActive(mine.reduce(applyWatch, this.active))
+    else {
+      const before = this.records.find((r) => r.id === workout.id)
+      const after = mine.reduce(addToRecord, before ?? recordOf(workout))
+      if (after !== before && (before || isCompleted(after))) this.replaceRecord(before, after, workout.planId)
+    }
+    await this.flush()
+    return this.pending.has('active') || this.pending.has(`records/${workout.id}`) ? [] : mine.map((e) => e.id)
+  }
+
+  private replaceRecord(before: RecordFile | undefined, after: RecordFile, planId: string | undefined): void {
+    this.records = [...this.records.filter((r) => r !== before), after]
+    this.put(`records/${after.id}`, after)
+    if (isCompleted(after) && !(before && isCompleted(before))) {
+      this.usePlan(planId)
+      this.count(after)
+    }
+    this.changed()
   }
 
   markRunDone(): void {
@@ -231,13 +256,15 @@ export class Store {
 
   private settle(record: RecordFile, planId: string | undefined): void {
     const completed = isCompleted(record)
-    if (completed && planId && !this.state.usedPlanIds.includes(planId)) {
-      this.state = { ...this.state, usedPlanIds: [...this.state.usedPlanIds, planId] }
-    }
+    if (completed) this.usePlan(planId)
     if (completed) this.count(record)
     else this.put('state', this.state)
     this.active = null
     this.put('active', REMOVED)
+  }
+
+  private usePlan(planId: string | undefined): void {
+    if (planId && !this.state.usedPlanIds.includes(planId)) this.state = { ...this.state, usedPlanIds: [...this.state.usedPlanIds, planId] }
   }
 
   /** 기록만 쓰고 꺼졌거나 루틴 파일을 되돌렸으면, 아직 세지 않은 기록을 한 날 순서대로 센다. */
@@ -255,7 +282,10 @@ export class Store {
 
   private count(record: RecordFile): void {
     const laterRecordExists = this.records.some((r) => r.id !== record.id && Date.parse(r.startedAt) > Date.parse(record.startedAt))
-    const schedule = complete(this.state.schedule, { id: record.id, date: record.date, activity: activityOf(record) }, { today: this.today, laterRecordExists })
+    // 쉬기로 한 날에 뒤늦게 한 것이 생기면 쉬는 날이 아니다.
+    const { [record.date]: chosen, ...others } = this.state.schedule.overrides
+    const before = chosen?.kind === 'rest' && record.date === this.today ? { ...this.state.schedule, overrides: others } : this.state.schedule
+    const schedule = complete(before, { id: record.id, date: record.date, activity: activityOf(record) }, { today: this.today, laterRecordExists })
     this.state = { ...this.state, schedule }
     this.put('state', this.state)
   }

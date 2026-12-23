@@ -8,8 +8,8 @@ import { checkName } from '../domain/names.ts'
 import { describe } from '../domain/numbers.ts'
 import { withObject } from '../domain/text.ts'
 import { planName, same } from '../domain/today.ts'
-import type { AppState, Exercise, RoutineItem } from '../domain/types.ts'
-import { stepWeight } from '../domain/workout.ts'
+import { unitOf, weightless, type AppState, type Exercise, type RoutineItem } from '../domain/types.ts'
+import { repStep, stepWeight } from '../domain/workout.ts'
 import { newId, type Store } from '../store.ts'
 import { Fold, Line, TextPage, Title } from '../ui/pages.tsx'
 import { Back, Notice, useScreen } from '../ui/parts.tsx'
@@ -186,8 +186,8 @@ function ItemSheet({ exercise, item: { sets, reps, weight, rest }, onChange, onC
     <div class="sheet" role="dialog" aria-label={exercise.name}>
       <h2>{exercise.name}</h2>
       {row('세트', sets, '세트', (by) => onChange({ sets: sets + by }))}
-      {row('횟수', reps, '회', (by) => onChange({ reps: reps + by }))}
-      {exercise.load !== 'bodyweight' && row('무게', weight, 'kg', (by) => onChange({ weight: stepWeight(weight, by, exercise.step) }))}
+      {row(exercise.load === 'time' ? '시간' : '횟수', reps, unitOf(exercise.load), (by) => onChange({ reps: reps + by * repStep(exercise.load) }))}
+      {!weightless(exercise.load) && row('무게', weight, 'kg', (by) => onChange({ weight: stepWeight(weight, by, exercise.step) }))}
       {row('쉬는 시간', rest, '초', (by) => onChange({ rest: rest + by * 10 }))}
       <button class="wide dark" onClick={onClose}>완료</button>
     </div>

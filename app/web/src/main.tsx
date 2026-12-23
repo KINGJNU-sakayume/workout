@@ -1,9 +1,8 @@
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { nextText } from './domain/text.ts'
 import type { AppState, RecordFile } from './domain/types.ts'
 import { presses } from './ui/press.ts'
-import type { Native } from './native.ts'
+import type { Native, WatchNative } from './native.ts'
 import { Calendar, type CalendarView } from './screens/Calendar.tsx'
 import { Exercises } from './screens/Exercises.tsx'
 import { History } from './screens/History.tsx'
@@ -14,18 +13,20 @@ import { Today } from './screens/Today.tsx'
 import { Workout } from './screens/Workout.tsx'
 import { Store } from './store.ts'
 import { TabBar, type Tab } from './ui/TabBar.tsx'
+import { WatchLink } from './watch.ts'
 
 /** 탭에서 한 단계 들어간 화면. */
 export type Page = { at: 'day'; date: string } | { at: 'order' | 'new-routine' | 'exercises' | 'gym' } | { at: 'routine'; id: string }
-type Props = { store: Store; native: Native; now: () => Date; opened?: 'order' | 'end' | 'memo'; summary?: RecordFile; tab?: Tab; page?: Page; selected?: string }
+type Props = { store: Store; watch: WatchLink; native: Native; now: () => Date; opened?: 'order' | 'end' | 'memo'; summary?: RecordFile; tab?: Tab; page?: Page; selected?: string }
 
-export function App({ store, native, now, opened, summary, ...first }: Props) {
+export function App({ store, watch, native, now, opened, summary, ...first }: Props) {
   const [, redraw] = useState(0)
   const [tab, setTab] = useState<Tab>(first.tab ?? 'today')
   const [page, setPage] = useState<Page | null>(first.page ?? null)
   const [calendar, setCalendar] = useState<CalendarView>({ month: store.today.slice(0, 7), selected: first.selected })
   const [shown, setShown] = useState<RecordFile | null>(summary ?? null)
   useEffect(() => store.subscribe(() => redraw((n) => n + 1)), [store])
+  useEffect(() => { watch.onEnd = setShown }, [watch])
   // 자정이 지난 뒤 다시 열면 오늘이 바뀐다.
   useEffect(() => {
     const draw = () => redraw((n) => n + 1)
@@ -34,13 +35,10 @@ export function App({ store, native, now, opened, summary, ...first }: Props) {
   }, [])
 
   const { active } = store
-  useEffect(() => { if (active && alarm) void native.askForAlarm().catch(() => {}) }, [active?.id])
   const alarm = store.state.restAlarm ?? true
-  const endsAt = (alarm && active?.rest?.endsAt) || null
-  const body = active && endsAt ? nextText(active) : ''
-  useEffect(() => { void native.setRestAlarm(endsAt, body).catch(() => {}) }, [endsAt, body])
+  useEffect(() => { if (active && alarm) void native.askForAlarm().catch(() => {}) }, [active?.id])
 
-  if (active) return <Workout store={store} now={now} onEnd={setShown} opened={opened} />
+  if (active) return <Workout store={store} watch={watch} now={now} onEnd={setShown} opened={opened} />
   if (shown) return <Summary record={shown} past={page?.at === 'day' && shown.date !== store.today} native={native} onClose={() => setShown(null)} />
   const close = () => setPage(null)
   switch (page?.at) {
@@ -74,13 +72,14 @@ const block = (e: Event) => {
 }
 
 /** 저장된 것을 읽지 못하면 빈 앱을 보여주지 않고 읽힐 때까지 다시 한다. */
-export async function mount(native: Native, now: () => Date, seed: AppState, options: Omit<Props, 'store' | 'native' | 'now'> = {}): Promise<Store> {
+export async function mount(native: Native & WatchNative, now: () => Date, seed: AppState, options: Omit<Props, 'store' | 'watch' | 'native' | 'now'> = {}): Promise<Store> {
   let store: Store | undefined
   while (!store) {
     store = await Store.open(native, now, seed).catch(() => undefined)
     if (!store) await new Promise((resolve) => setTimeout(resolve, 1000))
   }
   document.addEventListener('click', block, true)
-  render(<App store={store} native={native} now={now} {...options} />, document.getElementById('app')!)
+  const watch = new WatchLink(store, native, now)
+  render(<App store={store} watch={watch} native={native} now={now} {...options} />, document.getElementById('app')!)
   return store
 }

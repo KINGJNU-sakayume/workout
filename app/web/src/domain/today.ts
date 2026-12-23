@@ -19,8 +19,11 @@ export function planName(state: AppState, plan: DayPlan): string {
 export function todayView(state: AppState, records: RecordFile[], today: string): { plan: DayPlan; name: string; done?: RecordFile } {
   const finished = records.filter((r) => r.date === today && isCompleted(r)).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
   const chosen = state.schedule.overrides[today]
-  const more = chosen && chosen.kind !== 'rest' && !finished.some((r) => same(activityOf(r), chosen))
-  const done = more ? undefined : finished[0]
+  // 마친 뒤에 고른 휴식도 보여준다. 휴식을 고른 뒤에 마친 것이 생기면 저장할 때 휴식을 지운다.
+  // 고른 것을 이미 마쳤으면 그 기록을, 고르지 않았으면 마지막에 마친 것을 보여준다.
+  const picked = chosen && finished.find((r) => same(activityOf(r), chosen))
+  const more = chosen && !picked
+  const done = more ? undefined : picked ?? finished[0]
   if (done) return { plan: activityOf(done), name: done.kind === 'run' ? RUN : done.routineName ?? '', done }
   const plan = more ? chosen : planDays(state.schedule, today, 1)[0].plan
   return { plan, name: planName(state, plan), done: undefined }
@@ -45,9 +48,8 @@ export function choices(state: AppState, records: RecordFile[], today: string): 
   const all: DayPlan[] = [
     ...order.slice(at + 1), ...order.slice(0, at + 1),
     ...state.routines.map((r): Activity => ({ kind: 'routine', routineId: r.id })),
-    { kind: 'run' },
+    { kind: 'run' }, { kind: 'rest' },
   ]
-  if (!done) all.push({ kind: 'rest' })
   return unique(all).filter((p) => !same(p, plan))
 }
 

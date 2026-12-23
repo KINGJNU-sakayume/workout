@@ -57,6 +57,9 @@ test('오늘 마쳤으면 한 것을 보여주고 지난날처럼 연다. 내일
   const weeks = monthDays(state({ nextSlotId: 's0' }), [record(today, r('r1'), '하체')], today, '2026-12')
   assert.deepEqual(day(weeks, today), { date: today, when: 'today', done: ['하체'], opens: 'records' })
   assert.deepEqual(day(weeks, '2026-12-24').plan, r('r0'))
+  const resting = monthDays(state({ nextSlotId: 's0', overrides: { [today]: rest } }), [record(today, r('r1'), '하체')], today, '2026-12')
+  assert.deepEqual(day(resting, today), day(weeks, today))
+  assert.deepEqual(day(resting, '2026-12-24').plan, r('r0'))
 })
 
 test('하나를 마치고 오늘 더 할 것을 골랐으면 두 줄이고, 고르는 줄을 연다', () => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { AppState, RecordFile } from '../src/domain/types.ts'
-import { runView } from '../src/domain/today.ts'
+import { runView, todayView } from '../src/domain/today.ts'
 import { renameRoutine } from '../src/domain/edit.ts'
 import { completeSet, setNumbers } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
@@ -433,4 +433,29 @@ test('오늘 것을 마친 뒤에는 내일부터 세어 앞날을 바꾼다', a
   assert.deepEqual(store.state.schedule.overrides, {})
   store.changeDay('2026-12-25', { kind: 'rest' })
   assert.deepEqual(store.state.schedule.overrides, { '2026-12-25': { kind: 'rest' } })
+})
+
+test('마친 뒤 휴식을 골라도 기록과 차례는 그대로고, 다시 켜도 휴식이다', async () => {
+  const { phone, store } = await working()
+  doSet(store)
+  const record = await finished(store)
+  store.changeToday({ kind: 'rest' })
+  await store.retry()
+  const again = await open(phone)
+  assert.equal(todayView(again.state, again.records, again.today).plan.kind, 'rest')
+  assert.deepEqual(again.records, [record])
+  assert.equal(again.state.schedule.nextSlotId, 'slot-2')
+  again.changeToday({ kind: 'routine', routineId: 'routine-1' })
+  assert.equal(todayView(again.state, again.records, again.today).done?.id, record.id)
+})
+
+test('쉬기로 한 날에 러닝이 들어오면 러닝을 한 날이 된다', async () => {
+  const { phone, store } = await runDay()
+  store.changeToday({ kind: 'rest' })
+  store.importRun(real)
+  await store.retry()
+  for (const s of [store, await open(phone)]) {
+    assert.equal(todayView(s.state, s.records, s.today).done?.id, 'health-1')
+    assert.equal(s.state.schedule.nextSlotId, 'slot-3')
+  }
 })

@@ -2,12 +2,12 @@ import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { changeStep, firstPart, PARTS, putExercise } from '../domain/edit.ts'
 import { checkLink, checkName, shortLink } from '../domain/names.ts'
-import type { AppState, Exercise, Load } from '../domain/types.ts'
+import { weightless, type AppState, type Exercise, type Load } from '../domain/types.ts'
 import { newId, type Store } from '../store.ts'
 import { Field, Fold, Head, Hint, Next, TextPage, Title } from '../ui/pages.tsx'
 import { Back, Check, useScreen } from '../ui/parts.tsx'
 
-const LOADS: [Load, string][] = [['weight', '드는 무게'], ['assist', '도와주는 무게'], ['bodyweight', '맨몸']]
+const LOADS: [Load, string][] = [['weight', '드는 무게'], ['assist', '도와주는 무게'], ['bodyweight', '맨몸'], ['time', '시간']]
 
 /** 왼쪽에 부위, 오른쪽에 그 부위의 운동. */
 function Shelf({ state, part, onPart, made, onNew, children }: {
@@ -98,7 +98,7 @@ function Details({ exercise, onChange, onLink }: { exercise: Exercise; onChange:
   return <>
     {row('part', '부위', exercise.part, PARTS.map((p) => [p, p] as const), (part) => onChange({ part }))}
     {row('load', '무게 종류', exercise.load, LOADS, (load) => onChange({ load }))}
-    {exercise.load !== 'bodyweight' && (
+    {!weightless(exercise.load) && (
       <div class="detail step">
         <b>무게 간격</b>
         <span>

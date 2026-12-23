@@ -49,6 +49,29 @@ test('쉬는 날에는 차례의 것을 모두 고를 수 있고 휴식은 없�
   assert.deepEqual(names(s, choices(s, [], today)), ['러닝', '하체', '상체', '어깨'])
 })
 
+test('마친 뒤에도 휴식을 고를 수 있고, 한 것을 다시 고르면 돌아온다', () => {
+  const s = state(abc, 1)
+  const did = [record(today, r('r0'))]
+  assert.deepEqual(names(s, choices(s, did, today)), ['러닝', '하체', '어깨', '휴식'])
+  const resting = state(abc, 1, { overrides: { [today]: rest } })
+  assert.deepEqual(todayView(resting, did, today), { plan: rest, name: '휴식', done: undefined })
+  assert.deepEqual(names(resting, choices(resting, did, today)), ['러닝', '하체', '상체', '어깨'])
+  assert.equal(restView(resting, did, today).next?.title, '내일은 러닝')
+  const back = state(abc, 1, { overrides: { [today]: r('r0') } })
+  assert.equal(todayView(back, did, today).done, did[0])
+})
+
+test('둘을 마친 날에는 고른 쪽의 기록을 보여준다', () => {
+  const did = [
+    { ...record(today, r('r0')), startedAt: '2026-12-23T09:00:00.000Z' },
+    { ...record(today, r('r1')), startedAt: '2026-12-23T10:00:00.000Z' },
+  ]
+  assert.equal(todayView(state(abc, 1), did, today).done, did[1])
+  const first = state(abc, 1, { overrides: { [today]: r('r0') } })
+  assert.equal(todayView(first, did, today).done, did[0])
+  assert.deepEqual(names(first, choices(first, did, today)), ['러닝', '하체', '어깨', '휴식'])
+})
+
 test('요일마다는 내일 요일부터 보여준다', () => {
   const s = state(abc, 0, { mode: 'weekly' })
   assert.deepEqual(names(s, choices(s, [], today)), ['상체', '러닝', '어깨', '휴식'])

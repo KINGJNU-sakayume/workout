@@ -1,4 +1,4 @@
-import type { AppState, Exercise, Plan, RecordFile, Rule, SetNumbers } from './types.ts'
+import { unitOf, weightless, type AppState, type Exercise, type Plan, type RecordFile, type Rule, type SetNumbers } from './types.ts'
 
 export type TodayExercise = { exercise: Exercise; sets: SetNumbers[]; rest: number; rule?: Rule; note?: string }
 
@@ -38,7 +38,7 @@ export function todayExercises(
     const numbers = planned?.sets ?? Array.from({ length: item.sets }, (_, i) =>
       last?.[Math.min(i, last.length - 1)] ?? { weight: item.weight, reps: item.reps })
     // 무게가 있던 운동을 맨몸으로 바꿨을 수 있다.
-    const sets = exercise.load === 'bodyweight' ? numbers.map(({ reps }) => ({ weight: null, reps })) : numbers
+    const sets = weightless(exercise.load) ? numbers.map(({ reps }) => ({ weight: null, reps })) : numbers
     list.push({ exercise, sets, rest: planned?.rest ?? item.rest, rule: planned?.rule, note: planned?.note })
   }
   for (const planned of plan?.exercises ?? []) {
@@ -52,6 +52,6 @@ export function todayExercises(
 
 export function describe({ exercise, sets }: TodayExercise): string {
   const { weight, reps } = sets[0]
-  const count = `${reps}회 ${sets.length}세트`
-  return weight === null || exercise.load === 'bodyweight' ? count : `${weight} kg, ${count}`
+  const count = `${reps}${unitOf(exercise.load)} ${sets.length}세트`
+  return weight === null || weightless(exercise.load) ? count : `${weight} kg, ${count}`
 }

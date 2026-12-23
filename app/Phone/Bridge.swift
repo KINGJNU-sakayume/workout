@@ -58,6 +58,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
         case "share":
             guard let view else { throw BadMessage() }
             Sharing.share(try image(body), from: view)
+        case "watchReady":
+            PhoneLink.shared.connect(view)
+        case "startWatch":
+            PhoneLink.shared.startWatch()
+        case "sendWatch":
+            guard let text = body["text"] as? String else { throw BadMessage() }
+            PhoneLink.shared.send(text)
         case "openSettings":
             UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
         default:

@@ -55,7 +55,7 @@ export async function drawShareImage(record: RecordFile): Promise<string> {
 
   // 숫자 셋
   const statTop = TOP + 88 + (rowsTop - TOP - 88 - 75) / 2
-  const stats = [[`${minutes}`, ' 분', '운동 시간'], [`${sets}`, ' 세트', '완료'], [volume.toLocaleString('ko-KR'), ' kg', '들어 올린 무게']]
+  const stats = [[`${minutes ?? '–'}`, ' 분', '운동 시간'], [`${sets}`, ' 세트', '완료'], [volume.toLocaleString('ko-KR'), ' kg', '들어 올린 무게']]
   const widths = stats.map(([value, unit, label]) => {
     c.font = digits(700, 46)
     const number = c.measureText(value).width
