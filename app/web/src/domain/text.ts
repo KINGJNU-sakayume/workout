@@ -22,7 +22,7 @@ export function nextText(a: Active): string {
 
 /** 지난번 40kg 10, 10, 9회. 무게가 바뀐 곳에서만 무게를 다시 쓴다. */
 export function lastText(sets: SetNumbers[] | undefined): string {
-  if (!sets) return ''
+  if (!sets) return '처음 하는 운동'
   const parts = sets.map((s, i) => (s.weight !== null && s.weight !== sets[i - 1]?.weight ? `${s.weight}kg ${s.reps}` : `${s.reps}`))
   return `지난번 ${parts.join(', ')}회`
 }

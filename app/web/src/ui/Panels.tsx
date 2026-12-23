@@ -1,12 +1,18 @@
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { typed, valueOf } from '../domain/keypad.ts'
 import { clock, nextText } from '../domain/text.ts'
-import type { Active, ActiveExercise } from '../domain/workout.ts'
+import { needsWeight, stepWeight, type Active, type ActiveExercise } from '../domain/workout.ts'
 import type { SetNumbers } from '../domain/types.ts'
 
-function Value({ value, unit, onStep }: { value: number; unit: string; onStep: (by: 1 | -1) => void }) {
-  const name = unit === 'kg' ? '무게' : '횟수'
+export type PadKind = 'weight' | 'reps'
+const names = { weight: '무게', reps: '횟수' }
+const units = { weight: 'kg', reps: '회' }
+
+function Value({ kind, value, onOpen, onStep }: { kind: PadKind; value: number | null; onOpen: () => void; onStep: (by: 1 | -1) => void }) {
+  const name = names[kind]
   return (
     <div class="value">
-      <div><span class="num">{value}</span> {unit}</div>
+      <button aria-label={`${name} ${value === null ? '없음' : `${value}${units[kind]}`}, 숫자로 쓰기`} onClick={onOpen}><span class="num">{value ?? '–'}</span> {units[kind]}</button>
       <div class="steps">
         <button aria-label={`${name} 줄이기`} onClick={() => onStep(-1)}>−</button>
         <button aria-label={`${name} 늘리기`} onClick={() => onStep(1)}>+</button>
@@ -15,8 +21,8 @@ function Value({ value, unit, onStep }: { value: number; unit: string; onStep: (
   )
 }
 
-export function WorkPanel({ e, index, onNumbers, onComplete }: {
-  e: ActiveExercise; index: number; onNumbers: (n: SetNumbers) => void; onComplete: () => void
+export function WorkPanel({ e, index, onNumbers, onOpen, onComplete }: {
+  e: ActiveExercise; index: number; onNumbers: (n: SetNumbers) => void; onOpen: (kind: PadKind) => void; onComplete: () => void
 }) {
   const { weight, reps } = e.sets[index]
   const weighted = e.exercise.load !== 'bodyweight'
@@ -24,12 +30,44 @@ export function WorkPanel({ e, index, onNumbers, onComplete }: {
     <div class="panel work">
       <div class="head"><span>{index + 1}세트</span><span>끝나면 {e.rest}초 쉬기</span></div>
       <div class={weighted ? 'values' : 'values one'}>
-        {weighted && <Value value={weight ?? 0} unit="kg" onStep={(by) => onNumbers({ weight: (weight ?? 0) + by * e.exercise.step, reps })} />}
-        <Value value={reps} unit="회" onStep={(by) => onNumbers({ weight, reps: reps + by })} />
+        {weighted && <Value kind="weight" value={weight} onOpen={() => onOpen('weight')} onStep={(by) => onNumbers({ weight: stepWeight(weight, by, e.exercise.step), reps })} />}
+        <Value kind="reps" value={reps} onOpen={() => onOpen('reps')} onStep={(by) => onNumbers({ weight, reps: reps + by })} />
       </div>
-      <button class="primary" onClick={onComplete}>세트 완료</button>
+      {needsWeight(e, e.sets[index]) ? <button class="primary" onClick={() => onOpen('weight')}>무게 정하기</button>
+        : <button class="primary" onClick={onComplete}>세트 완료</button>}
     </div>
   )
+}
+
+/** 아이폰 숫자 키패드 바로 위의 패널. 바깥을 누르면 바꾸지 않고 닫는다. */
+export function PadPanel({ kind, value, onConfirm, onClose }: {
+  kind: PadKind; value: number | null; onConfirm: (value: number) => void; onClose: () => void
+}) {
+  const [text, setText] = useState(value ? `${value}` : '')
+  const field = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    const input = field.current!
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+  }, [])
+  const number = valueOf(text)
+  return <>
+    <div class="outside" onClick={onClose} />
+    <form class="panel work pad" onSubmit={(e) => { e.preventDefault(); if (number !== null) onConfirm(number) }}>
+      <label>
+        <span class="num typing">
+          <span aria-hidden="true">{text}</span>
+          <input ref={field} aria-label={names[kind]} inputMode={kind === 'weight' ? 'decimal' : 'numeric'} autocomplete="off" value={text}
+            onInput={(e) => {
+              const next = typed(text, e.currentTarget.value, kind)
+              e.currentTarget.value = next
+              setText(next)
+            }} />
+        </span> {units[kind]}
+      </label>
+      <button disabled={number === null}>확인</button>
+    </form>
+  </>
 }
 
 export function RestPanel({ a, now, onChange, onSkip }: { a: Active; now: number; onChange: (seconds: number) => void; onSkip: () => void }) {

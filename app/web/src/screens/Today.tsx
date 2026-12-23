@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks'
 import { describe, todayExercises, type TodayExercise } from '../domain/numbers.ts'
-import { choices, planName, restView, todayView } from '../domain/today.ts'
+import { choices, planName, restView, runView, todayView, type RestView } from '../domain/today.ts'
 import type { RecordFile } from '../domain/types.ts'
 import type { Store } from '../store.ts'
-import { useScreen } from '../ui/parts.tsx'
+import { Check, useScreen } from '../ui/parts.tsx'
 
 function List({ rows }: { rows: { name: string; numbers: string }[] }) {
   return (
@@ -44,11 +44,13 @@ export function Today({ store, onSummary, onNewRoutine }: Props) {
         </div>
       </div>
       <div class="content">
-        {plan.kind === 'rest' ? <Rest store={store} />
-          : plan.kind === 'run' ? (
-            done ? <button class="primary quiet" disabled>러닝 했어요</button>
-              : <button class="primary" onClick={() => store.markRunDone()}>러닝 했어요</button>
-          ) : done ? <>
+        {plan.kind === 'rest' ? <Lasts store={store} view={restView(state, records, today)} />
+          : plan.kind === 'run' ? <>
+            <Lasts store={store} view={runView(state, records, today)} />
+            {done ? (
+              <div class="ran"><span><Check />러닝 했어요</span>{store.cancellableRun && <button onClick={() => store.cancelRun()}>취소</button>}</div>
+            ) : <button class="primary" onClick={() => store.markRunDone()}>러닝 했어요</button>}
+          </> : done ? <>
             <List rows={finished(done)} />
             <button class="primary quiet" onClick={() => onSummary(done)}>오늘 요약 보기</button>
           </> : <>
@@ -60,8 +62,8 @@ export function Today({ store, onSummary, onNewRoutine }: Props) {
   )
 }
 
-function Rest({ store: { state, records, today } }: { store: Store }) {
-  const { last, next } = restView(state, records, today)
+/** 쉬는 날과 러닝 날의 틀. */
+function Lasts({ store: { state, records, today }, view: { last, next } }: { store: Store; view: RestView }) {
   const columns = last.length > 4 ? Math.ceil(last.length / 2) : last.length
   return <>
     <div class="small" style="margin-top: 24px">마지막으로 한 날</div>

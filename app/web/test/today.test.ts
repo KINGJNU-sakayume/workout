@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Activity, DayPlan } from '../../../packages/schedule/src/schedule.ts'
-import { choices, planName, restView, todayView } from '../src/domain/today.ts'
+import { choices, planName, restView, runView, todayView } from '../src/domain/today.ts'
 import type { AppState, RecordFile } from '../src/domain/types.ts'
 
 const r = (routineId: string): Activity => ({ kind: 'routine', routineId })
@@ -71,4 +71,21 @@ test('세트 없이 메모만 남긴 날은 마친 날이 아니다', () => {
   assert.equal(todayView(state(abc, 1), [memoOnly], today).done, undefined)
   const s = { ...state(abc, 1) }
   assert.equal(restView(s, [memoOnly], today).last.every((l) => l.days === null), true)
+})
+
+test('러닝 날에는 며칠 전 표시와 러닝 다음에 할 것을 보여준다', () => {
+  const before = [record('2026-12-19', r('r0')), record('2026-12-22', run)]
+  const asked = runView(state(abc, 1), before, today)
+  assert.deepEqual(asked.last, [{ name: '상체', days: 4 }, { name: '러닝', days: 1 }, { name: '하체', days: null }])
+  assert.deepEqual(asked.next, { title: '다음은 하체', plan: r('r1') })
+  // 마치면 차례가 하체로 넘어가 있다.
+  const done = runView(state(abc, 2), [...before, record(today, run)], today)
+  assert.deepEqual(done.last.map((l) => l.days), [4, 0, null])
+  assert.deepEqual(done.next, asked.next)
+})
+
+test('러닝 다음 날이 휴식이면 그다음에 할 것을 쓰고, 다음도 러닝일 수 있다', () => {
+  const s = state(abc, 1, { overrides: { '2026-12-24': rest } })
+  assert.equal(runView(s, [], today).next!.title, '다음은 하체')
+  assert.deepEqual(runView(state([run], 0), [], today).next, { title: '다음은 러닝', plan: run })
 })

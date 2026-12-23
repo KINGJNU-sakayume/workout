@@ -53,19 +53,33 @@ export function choices(state: AppState, records: RecordFile[], today: string): 
 
 const dayNumber = (date: string) => Date.parse(date) / 86_400_000
 
-export function restView(state: AppState, records: RecordFile[], today: string): {
-  last: { name: string; days: number | null }[]
-  next?: { title: string; plan: DayPlan }
-} {
+export type RestView = { last: { name: string; days: number | null }[]; next?: { title: string; plan: DayPlan } }
+
+/** 차례에 있는 것마다 마지막으로 한 지 며칠 됐는지. */
+function lastDays(state: AppState, records: RecordFile[], today: string): RestView['last'] {
   const order = state.schedule.mode === 'cycle' ? state.schedule.slots.map((s) => s.activity) : state.schedule.weekly
-  const last = unique(order.filter((p) => p.kind !== 'rest')).map((plan) => {
+  return unique(order.filter((p) => p.kind !== 'rest')).map((plan) => {
     const dates = records.filter((r) => isCompleted(r) && same(activityOf(r), plan)).map((r) => dayNumber(r.date))
     return { name: planName(state, plan), days: dates.length ? dayNumber(today) - Math.max(...dates) : null }
   })
+}
+
+export function restView(state: AppState, records: RecordFile[], today: string): RestView {
+  const last = lastDays(state, records, today)
   const days = planDays(state.schedule, today, 15).slice(1)
   const index = days.findIndex((d) => d.plan.kind !== 'rest')
   if (index < 0) return { last }
   const { date, plan } = days[index]
   const day = index === 0 ? '내일' : `${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}요일`
   return { last, next: { title: `${day}은 ${planName(state, plan)}`, plan } }
+}
+
+/** 러닝 날. 마치기 전에도 뒤에도 러닝 다음에 할 것을 보여준다. */
+export function runView(state: AppState, records: RecordFile[], today: string): RestView {
+  const last = lastDays(state, records, today)
+  // 마쳤으면 차례가 이미 넘어가 있다. 내일부터 센다.
+  const done = records.some((r) => r.date === today && r.kind === 'run')
+  const from = done ? new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10) : today
+  const next = planDays(state.schedule, from, 15).slice(done ? 0 : 1).find((d) => d.plan.kind !== 'rest')
+  return next ? { last, next: { title: `다음은 ${planName(state, next.plan)}`, plan: next.plan } } : { last }
 }

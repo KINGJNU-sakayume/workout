@@ -20,7 +20,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .num { font-family: Barlow, Plex, sans-serif }
 .time { font-variant-numeric: tabular-nums }
 
-.screen { height: 100%; display: flex; flex-direction: column; overflow: hidden }
+.screen { position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden }
 .body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: max(34px, var(--safe-top)) 24px 0 }
 .scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none }
 .scroll::-webkit-scrollbar { display: none }
@@ -61,10 +61,16 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .content > .primary { margin-top: auto }
 .small { flex-shrink: 0; font-size: 15px; line-height: 22px; color: var(--muted) }
 .lasts { flex-shrink: 0; margin-top: 8px; display: grid; justify-content: space-between; row-gap: 16px }
-.lasts .num { font-size: 38px; line-height: 44px; font-weight: 700; white-space: nowrap }
+/* `오늘`과 `−`도 `일 전`이 붙은 줄과 높이를 맞춰, 아래 이름이 같은 자리에 온다. */
+.lasts .num { min-height: 52.5px; font-size: 38px; line-height: 44px; font-weight: 700; white-space: nowrap }
 .lasts .num span { font-size: 17px; font-weight: 600 }
 .next { flex-shrink: 0; margin-top: auto; padding-top: 16px; font-size: 26px; line-height: 36px; font-weight: 700 }
 .next + .list { margin: 14px 0 8px }
+/* 스크롤하는 목록이 줄어들어 버튼은 늘 보인다. */
+.next ~ .primary { margin-top: 0 }
+.ran { flex-shrink: 0; height: 72px; padding: 0 8px 0 24px; border-radius: 22px; background: var(--done); display: flex; justify-content: space-between; align-items: center }
+.ran span { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700 }
+.ran button { height: 56px; padding: 0 16px; color: var(--blue); font-size: 17px; font-weight: 600 }
 .none { flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; text-align: center; font-size: 40px; line-height: 56px }
 .none h1 { font-size: 40px; line-height: 56px; letter-spacing: -0.03em }
 .none .primary { margin-top: 28px; line-height: normal }
@@ -137,6 +143,18 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .steps { display: flex; gap: 8px }
 .steps button { width: 64px; height: 48px; border-radius: 14px; background: var(--blue-deep); font-size: 26px; font-weight: 500 }
 .one .steps button { width: 96px }
+/* 키패드 */
+.outside { position: absolute; inset: 0 }
+.panel.pad { height: 128px; padding: 0 24px; flex-direction: row; align-items: center }
+.pad label { font-size: 18px; font-weight: 600; white-space: nowrap }
+.typing { display: inline-grid; font-size: 76px; line-height: 76px; font-weight: 700 }
+/* 보이지 않는 같은 글이 너비를 정해 kg이 숫자 바로 뒤에 온다. */
+.typing > * { grid-area: 1 / 1 }
+.typing span { visibility: hidden; padding-right: 11px; white-space: pre }
+.typing input { width: 0; min-width: 100%; height: 76px; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; background: transparent; color: inherit; font: inherit; caret-color: #FFFFFF;
+  -webkit-user-select: text; user-select: text }
+.pad button { width: 120px; height: 64px; border-radius: 20px; background: #FFFFFF; color: var(--blue-deep); font-size: 20px; font-weight: 700 }
+.pad button:disabled { background: var(--done); color: #6B7986 }
 .rest { background: var(--yellow-deep); color: var(--ink) }
 .panel > .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--yellow) }
 .rest .left { text-align: center; font-size: 136px; line-height: 124px; font-weight: 700; letter-spacing: -0.02em }

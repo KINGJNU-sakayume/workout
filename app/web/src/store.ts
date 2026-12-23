@@ -144,10 +144,56 @@ export class Store {
     const at = this.now().toISOString()
     const record: RecordFile = {
       id: newId(), kind: 'run', date, startedAt: at, endedAt: at, gym: '', exercises: [], memos: [],
+      turnBefore: this.state.schedule.nextSlotId,
     }
     this.records = [...this.records, record]
     this.put(`records/${record.id}`, record)
     this.count(record)
+    this.changed()
+  }
+
+  /** 지금 취소할 수 있는 오늘의 `러닝 했어요`. 뒤에 다른 운동을 했으면 차례를 되돌릴 수 없다. */
+  get cancellableRun(): RecordFile | undefined {
+    if (this.active) return
+    const run = this.records.find((r) => r.date === this.today && r.turnBefore !== undefined)
+    const later = run && this.records.some((r) => r !== run && Date.parse(r.startedAt) > Date.parse(run.startedAt))
+    return later ? undefined : run
+  }
+
+  /** 차례를 먼저 쓰고 기록을 지운다. 그 사이에 꺼지면 다시 열 때 남은 기록을 세어 취소하기 전과 같아진다. */
+  cancelRun(): void {
+    const run = this.cancellableRun
+    if (!run) return
+    const { schedule } = this.state
+    const slot = schedule.slots.find((s) => s.id === run.turnBefore)
+    this.state = { ...this.state, schedule: {
+      ...schedule, nextSlotId: slot?.id ?? schedule.nextSlotId,
+      countedRecordIds: schedule.countedRecordIds.filter((id) => id !== run.id),
+    } }
+    this.records = this.records.filter((r) => r !== run)
+    this.put('state', this.state)
+    this.put(`records/${run.id}`, REMOVED)
+    this.changed()
+  }
+
+  /** 건강 앱의 러닝을 넣는다. 그날 `러닝 했어요`로 적은 것은 이것으로 바꾸고 차례는 다시 움직이지 않는다. */
+  importRun({ id, date, startedAt, endedAt }: Pick<RecordFile, 'id' | 'date' | 'startedAt' | 'endedAt'>): void {
+    const asked = this.records.filter((r) => r.kind === 'run' && r.date === date && !r.imported)
+    if (asked.length === 0 && this.records.some((r) => r.id === id)) return
+    const record: RecordFile = { id, kind: 'run', date, startedAt, endedAt, gym: '', exercises: [], memos: [], imported: true }
+    this.records = [...this.records.filter((r) => r.id !== id && !asked.includes(r)), record]
+    if (asked.length > 0) {
+      // 센 것으로 먼저 적어야 도중에 꺼져도 두 번 세지 않는다.
+      const { schedule } = this.state
+      const countedRecordIds = [...schedule.countedRecordIds.filter((counted) => counted !== id), id]
+      this.state = { ...this.state, schedule: { ...schedule, countedRecordIds } }
+      this.put('state', this.state)
+      this.put(`records/${id}`, record)
+      for (const r of asked) this.put(`records/${r.id}`, REMOVED)
+    } else {
+      this.put(`records/${id}`, record)
+      this.count(record)
+    }
     this.changed()
   }
 

@@ -3,11 +3,11 @@ import { lastSets } from '../domain/numbers.ts'
 import { clock, lastText, pastMemo, withObject } from '../domain/text.ts'
 import type { RecordFile } from '../domain/types.ts'
 import {
-  changeRest, completeSet, goTo, isFinished, isResting, nextSet, setNumbers, skipRest, uncheckSet, undoAdjustment,
+  changeRest, completeSet, goTo, isFinished, isResting, needsWeight, nextSet, setNumbers, skipRest, uncheckSet, undoAdjustment,
   type Active, type ActiveExercise, type ActiveSet,
 } from '../domain/workout.ts'
 import type { Store } from '../store.ts'
-import { RestPanel, WorkPanel } from '../ui/Panels.tsx'
+import { PadPanel, RestPanel, WorkPanel, type PadKind } from '../ui/Panels.tsx'
 import { Check, Down, Notice, useNow, useScreen } from '../ui/parts.tsx'
 import { Memo } from './Memo.tsx'
 import { Order } from './Order.tsx'
@@ -43,6 +43,7 @@ function Progress({ store, now, onOrder, onMemo, onEnd }: {
   store: Store; now: () => Date; onOrder: () => void; onMemo: () => void; onEnd: () => void
 }) {
   const [pastOpen, setPastOpen] = useState(false)
+  const [pad, setPad] = useState<{ setId: string; kind: PadKind } | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const time = useNow(now)
   const a = store.active!
@@ -50,17 +51,24 @@ function Progress({ store, now, onOrder, onMemo, onEnd }: {
   const at = nextSet(e)
   const resting = isResting(a, time)
   const update = (next: Active) => store.updateActive(next)
-  const complete = (set: ActiveSet) => { update(completeSet(a, set.id, now().getTime())); setPastOpen(false) }
+  /** 무게가 비어 있으면 마치지 않고 키패드를 연다. */
+  const complete = (set: ActiveSet) => {
+    if (needsWeight(e, set)) return setPad({ setId: set.id, kind: 'weight' })
+    update(completeSet(a, set.id, now().getTime()))
+    setPastOpen(false)
+  }
 
   // 지금 또는 다음 세트가 늘 보이게 한다.
   useLayoutEffect(() => {
     list.current?.querySelector('.now, .next-up')?.scrollIntoView({ block: 'nearest' })
-  }, [at, a.current, pastOpen, store.unsaved.size, a.adjustment])
+  }, [at, a.current, pastOpen, store.unsaved.size, a.adjustment, pad])
 
+  const last = lastSets(store.records, e.exercise.id)
   const past = pastMemo(store.records, e.exercise.id)
   const memo = a.memos.filter((m) => m.exerciseId === e.exercise.id).at(-1)
   const allDone = a.exercises.every(isFinished)
-  useScreen(allDone ? 'done' : resting ? 'rest' : 'work')
+  const padSet = pad && e.sets.find((s) => s.id === pad.setId)
+  useScreen(padSet ? 'pad' : allDone ? 'done' : resting ? 'rest' : 'work')
   // 마친 운동을 다시 열면 마지막 세트의 숫자를 고치고, 세트 완료로 하던 운동에 돌아간다.
   const index = at < 0 ? e.sets.length - 1 : at
 
@@ -76,7 +84,7 @@ function Progress({ store, now, onOrder, onMemo, onEnd }: {
         <div class="bars">{a.exercises.map((x, i) => <div key={x.exercise.id} class={barClass(a, x, i)} />)}</div>
         <h1>{e.exercise.name}</h1>
         <div class="about">
-          <span>{lastText(lastSets(store.records, e.exercise.id))}</span>
+          <span>{(last || e.exercise.load !== 'bodyweight') && lastText(last)}</span>
           {pastOpen ? <button class="text" onClick={() => setPastOpen(false)}>세트 보기</button>
             : <button class="text" onClick={onMemo}>메모</button>}
         </div>
@@ -103,12 +111,16 @@ function Progress({ store, now, onOrder, onMemo, onEnd }: {
           <div class="gap" />
         </>}
       </div>
-      {allDone ? (
+      {padSet ? (
+        <PadPanel key={`${padSet.id} ${pad.kind}`} kind={pad.kind} value={padSet[pad.kind]} onClose={() => setPad(null)}
+          onConfirm={(value) => { update(setNumbers(a, padSet.id, { weight: padSet.weight, reps: padSet.reps, [pad.kind]: value })); setPad(null) }} />
+      ) : allDone ? (
         <div class="panel ink"><h2>오늘 {withObject(a.routineName)} 모두 마쳤어요</h2><button class="primary" onClick={onEnd}>운동 종료</button></div>
       ) : resting ? (
         <RestPanel a={a} now={time} onChange={(s) => update(changeRest(a, s, now().getTime()))} onSkip={() => update(skipRest(a))} />
       ) : (
         <WorkPanel e={e} index={index} onNumbers={(n) => update(setNumbers(a, e.sets[index].id, n))}
+          onOpen={(kind) => setPad({ setId: e.sets[index].id, kind })}
           onComplete={() => (at < 0 ? update(goTo(a, a.exercises.findIndex((x) => !isFinished(x)))) : complete(e.sets[at]))} />
       )}
     </div>
@@ -127,7 +139,7 @@ function SetRow({ set, state, weighted, unsaved, onPress }: {
       <button class="check" aria-label={label} disabled={state === 'later'} onClick={(e) => { e.stopPropagation(); onPress() }}>
         <i>{state === 'done' && <Check />}</i>
       </button>
-      {weighted && <span class="num">{set.weight ?? 0}<span class="kg"> kg</span></span>}
+      {weighted && <span class="num">{set.weight ?? '–'}<span class="kg"> kg</span></span>}
       <span class="num">{set.reps}<span> 회</span></span>
       <b>{label}</b>
     </div>

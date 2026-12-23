@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { AppState, RecordFile } from '../src/domain/types.ts'
-import { completeSet } from '../src/domain/workout.ts'
+import { runView } from '../src/domain/today.ts'
+import { completeSet, setNumbers } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
 import { Store } from '../src/store.ts'
 
@@ -37,8 +38,8 @@ async function working(): Promise<{ phone: FakePhone; store: Store }> {
 }
 function doSet(store: Store): string {
   const a = store.active!
-  const id = a.exercises[a.current].sets.find((s) => !s.done)!.id
-  store.updateActive(completeSet(a, id, clock.getTime()))
+  const { id, weight, reps } = a.exercises[a.current].sets.find((s) => !s.done)!
+  store.updateActive(completeSet(setNumbers(a, id, { weight: weight ?? 10, reps }), id, clock.getTime()))
   return id
 }
 async function finished(store: Store): Promise<RecordFile> {
@@ -287,4 +288,115 @@ test('운동이 없는 루틴은 시작하지 않는다', async () => {
   store.state = { ...store.state, routines: [{ id: 'empty', name: '빈 것', items: [] }] }
   store.startWorkout('empty')
   assert.equal(store.active, null)
+})
+
+/** 어제 상체를 하고 오늘 차례가 러닝인 폰. */
+async function runDay(): Promise<{ phone: FakePhone; store: Store }> {
+  at(23, 19)
+  const phone = new FakePhone()
+  const store = await open(phone)
+  store.startWorkout('routine-1')
+  doSet(store)
+  await finished(store)
+  at(24, 19)
+  await store.retry()
+  return { phone, store }
+}
+const seen = (store: Store) => structuredClone({
+  schedule: store.state.schedule, records: store.records, view: runView(store.state, store.records, store.today),
+})
+const real = { id: 'health-1', date: '2026-12-24', startedAt: new Date(2026, 11, 24, 7).toISOString(), endedAt: new Date(2026, 11, 24, 7, 30).toISOString() }
+
+test('러닝 했어요 뒤 취소: 차례, 달력에 쓰는 기록, 며칠 전 표시가 모두 누르기 전과 같다', async () => {
+  const { phone, store } = await runDay()
+  const before = seen(store)
+  store.markRunDone()
+  assert.notDeepEqual(seen(store), before)
+  store.cancelRun()
+  assert.deepEqual(seen(store), before)
+  await store.retry()
+  assert.deepEqual(seen(await open(phone)), before)
+})
+
+test('앱을 껐다 켠 뒤에도 러닝을 취소할 수 있다', async () => {
+  const { phone, store } = await runDay()
+  const before = seen(store)
+  store.markRunDone()
+  await store.retry()
+  const again = await open(phone)
+  assert.ok(again.cancellableRun)
+  again.cancelRun()
+  assert.deepEqual(seen(again), before)
+})
+
+test('러닝 뒤에 다른 운동을 시작했거나 날이 바뀌면 취소할 수 없다', async () => {
+  const { store } = await runDay()
+  store.markRunDone()
+  assert.ok(store.cancellableRun)
+  at(25, 0, 5)
+  assert.equal(store.cancellableRun, undefined)
+  at(24, 20)
+  store.startWorkout('routine-2')
+  assert.equal(store.cancellableRun, undefined)
+  doSet(store)
+  await finished(store)
+  assert.equal(store.cancellableRun, undefined)
+  const before = seen(store)
+  store.cancelRun()
+  assert.deepEqual(seen(store), before)
+})
+
+for (const steps of [0, 1, 2]) {
+  test(`러닝 취소를 ${steps}단계까지 하고 꺼져도 기록과 차례가 서로 맞는다`, async () => {
+    const { phone, store } = await runDay()
+    const before = seen(store)
+    store.markRunDone()
+    await store.retry()
+    const marked = seen(store)
+    phone.allowed = steps
+    store.cancelRun()
+    await store.retry()
+    phone.allowed = Infinity
+    assert.deepEqual(seen(await open(phone)), steps < 2 ? marked : before)
+  })
+}
+
+test('러닝 했어요 뒤 진짜 러닝이 들어옴: 오늘 기록 하나, 차례는 한 번만 움직인다', async () => {
+  const { phone, store } = await runDay()
+  store.markRunDone()
+  assert.equal(store.state.schedule.nextSlotId, 'slot-3')
+  store.importRun(real)
+  store.importRun(real)
+  await store.retry()
+  for (const s of [store, await open(phone)]) {
+    assert.deepEqual(s.records.filter((r) => r.date === real.date).map((r) => r.id), ['health-1'])
+    assert.equal(s.state.schedule.nextSlotId, 'slot-3')
+    assert.equal(s.cancellableRun, undefined)
+  }
+})
+
+for (const steps of [0, 1, 2, 3]) {
+  test(`진짜 러닝으로 ${steps}단계까지 바꾸고 꺼져도 다시 가져오면 기록 하나, 차례 한 번이다`, async () => {
+    const { phone, store } = await runDay()
+    store.markRunDone()
+    await store.retry()
+    phone.allowed = steps
+    store.importRun(real)
+    await store.retry()
+    phone.allowed = Infinity
+    const again = await open(phone)
+    again.importRun(real)
+    await again.retry()
+    const last = await open(phone)
+    assert.deepEqual(last.records.filter((r) => r.date === real.date).map((r) => r.id), ['health-1'])
+    assert.equal(last.state.schedule.nextSlotId, 'slot-3')
+  })
+}
+
+test('러닝 했어요를 누르지 않은 날에 들어온 러닝은 차례를 한 번 움직인다', async () => {
+  const { store } = await runDay()
+  store.importRun(real)
+  store.importRun(real)
+  assert.equal(store.records.length, 2)
+  assert.equal(store.state.schedule.nextSlotId, 'slot-3')
 })

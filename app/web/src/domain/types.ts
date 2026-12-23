@@ -35,6 +35,10 @@ export type RecordFile = {
   gym: string
   exercises: DoneExercise[]
   memos: Memo[]
+  /** `러닝 했어요`로 적은 기록에만 있다. 누르기 전의 다음 차례이고, 취소하면 여기로 돌아간다. */
+  turnBefore?: string | null
+  /** 건강 앱에서 가져온 러닝. */
+  imported?: true
 }
 
 /** 하나라도 했을 때만 마친 것이다. 메모만 남긴 날은 차례도 넘기지 않는다. */

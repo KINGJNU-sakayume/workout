@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AppState, Load, Rule, SetNumbers } from '../src/domain/types.ts'
 import {
-  addMemo, changeRest, completeSet, finish, goTo, setNumbers, skipRest, start, uncheckSet, undoAdjustment, type Active,
+  addMemo, changeRest, completeSet, finish, goTo, needsWeight, setNumbers, skipRest, start, stepWeight, uncheckSet, undoAdjustment, type Active,
 } from '../src/domain/workout.ts'
 
 const began = new Date(2026, 11, 23, 19, 0)
@@ -118,14 +118,44 @@ test('쉬는 시간을 고치고 건너뛴다', () => {
   assert.equal(skipRest(a).rest, undefined)
 })
 
-test('무게를 정한 적 없는 운동은 첫 세트의 무게가 남은 세트에도 들어간다', () => {
-  let a = begin({ id: 'a', weight: null })
-  a = setNumbers(a, set(a, 0, 0).id, { weight: 5, reps: 12 })
-  a = setNumbers(a, set(a, 0, 0).id, { weight: 10, reps: 11 })
-  assert.deepEqual(numbers(a), [{ weight: 10, reps: 11 }, { weight: 10, reps: 12 }, { weight: 10, reps: 12 }])
-  a = doSet(a, 0, 0)
-  a = setNumbers(a, set(a, 0, 1).id, { weight: 15, reps: 12 })
-  assert.deepEqual(numbers(a).map((n) => n.weight), [10, 15, 10])
+test('무게가 빈 세트의 동그라미를 누름: 완료되지 않고 무게를 물어야 한다', () => {
+  const a = begin({ id: 'a', weight: null })
+  assert.equal(needsWeight(a.exercises[0], set(a, 0, 0)), true)
+  assert.equal(completeSet(a, set(a, 0, 0).id, T), a)
+})
+
+test('맨몸과 무게가 있는 세트에는 무게를 묻지 않는다', () => {
+  const a = begin({ id: 'a', load: 'bodyweight', weight: null }, { id: 'b' })
+  assert.equal(needsWeight(a.exercises[0], set(a, 0, 0)), false)
+  assert.equal(needsWeight(a.exercises[1], set(a, 1, 0)), false)
+  assert.equal(set(doSet(a, 0, 0), 0, 0).done, true)
+})
+
+test('40을 확인: 빈 세트가 모두 40kg이고, 이후 고친 무게는 그 세트만 바꾼다', () => {
+  let a = begin({ id: 'a', weight: null }, { id: 'b', weight: null })
+  a = setNumbers(a, set(a, 0, 0).id, { weight: 40, reps: 11 })
+  assert.deepEqual(numbers(a), [{ weight: 40, reps: 11 }, { weight: 40, reps: 12 }, { weight: 40, reps: 12 }])
+  assert.deepEqual(numbers(a, 1).map((n) => n.weight), [null, null, null])
+  a = setNumbers(a, set(a, 0, 0).id, { weight: 45, reps: 11 })
+  assert.deepEqual(numbers(a).map((n) => n.weight), [45, 40, 40])
+})
+
+test('무게가 비어 있을 때 횟수만 고치면 그 세트의 횟수만 바뀐다', () => {
+  const a = begin({ id: 'a', weight: null })
+  assert.deepEqual(numbers(setNumbers(a, set(a, 0, 0).id, { weight: null, reps: 8 })),
+    [{ weight: null, reps: 8 }, { weight: null, reps: 12 }, { weight: null, reps: 12 }])
+})
+
+test('무게를 채워도 이미 마친 세트의 기록은 바꾸지 않는다', () => {
+  // 무게 없이 마칠 수 있던 때에 저장된 운동이다.
+  const old = begin({ id: 'a', weight: null })
+  old.exercises[0].sets[0].done = true
+  assert.deepEqual(numbers(setNumbers(old, set(old, 0, 1).id, { weight: 40, reps: 12 })).map((n) => n.weight), [null, 40, 40])
+})
+
+test('비어 있을 때 −나 +를 처음 누르면 20kg에서 시작한다', () => {
+  assert.deepEqual([stepWeight(null, 1, 5), stepWeight(null, -1, 5)], [20, 20])
+  assert.deepEqual([stepWeight(20, 1, 5), stepWeight(22.5, -1, 2.5)], [25, 20])
 })
 
 test('무게가 있는 운동은 그 세트만 바뀐다', () => {

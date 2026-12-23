@@ -167,6 +167,13 @@ test('새 자리는 맨 끝에 들어가고 차례는 그대로다', () => {
   assert.deepEqual(plans(s, 24, 5), ['상체', '러닝', '하체', '어깨', '상체'])
 })
 
+test('순서가 상체, 러닝, 하체일 때 러닝을 추가: 상체, 러닝, 하체, 러닝이고 다음 차례는 그대로', () => {
+  const before = cycle([upper, run, lower], 1)
+  const after = addSlot(before, { id: 'new', activity: run })
+  assert.deepEqual(after.slots.map((s) => s.activity), [upper, run, lower, run])
+  assert.equal(after.nextSlotId, before.nextSlotId)
+})
+
 // 루틴 삭제
 
 test('루틴을 삭제하면 순서에서 빠지고 요일 자리는 휴식이 된다', () => {

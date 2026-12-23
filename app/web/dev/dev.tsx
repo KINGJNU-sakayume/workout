@@ -2,7 +2,7 @@
 // 숫자는 모두 그림에 있는 지어낸 숫자다.
 import type { AppState, DoneExercise, Plan, RecordFile } from '../src/domain/types.ts'
 import {
-  addMemo, completeSet, finish, goTo, nextSet, setNumbers, skipRest, start, type Active,
+  addMemo, completeSet, finish, goTo, needsWeight, nextSet, setNumbers, skipRest, start, type Active,
 } from '../src/domain/workout.ts'
 import { mount } from '../src/main.tsx'
 import type { Native } from '../src/native.ts'
@@ -49,7 +49,8 @@ const state: AppState = { ...seed, plans: [plan], schedule: { ...seed.schedule, 
 /** 다음 세트를 마친다. 쉬는 시간은 90초 중 72초가 남게 둔다. */
 function complete(a: Active, reps?: number, weight?: number): Active {
   const set = a.exercises[a.current].sets[nextSet(a.exercises[a.current])]
-  const numbers = { weight: weight ?? set.weight, reps: reps ?? set.reps }
+  const needed = needsWeight(a.exercises[a.current], set) ? 20 : set.weight
+  const numbers = { weight: weight ?? needed, reps: reps ?? set.reps }
   return completeSet(setNumbers(a, set.id, numbers), set.id, now().getTime() - 18_000)
 }
 const begin = (routineId = lower.id, seconds = 762) =>
@@ -72,7 +73,17 @@ const adjusted = () => complete(first(), 7)
 
 switch (scene) {
   case 'rest': state.schedule = { ...state.schedule, overrides: { '2026-12-23': { kind: 'rest' } } }; break
-  case 'run': state.schedule = { ...state.schedule, nextSlotId: 'slot-2' }; records.pop(); break
+  case 'run-ask': case 'run-asked':
+    state.schedule = { ...state.schedule, nextSlotId: 'slot-2', countedRecordIds: records.map((r) => r.id) }; break
+  case 'no-weight': case 'no-weight-set': {
+    // 첫 운동만 무게가 있고 나머지는 처음 하는 운동이다.
+    clock = at('19:08:10')
+    state.plans = [{ ...plan, exercises: plan.exercises.slice(0, 1) }]
+    records.shift()
+    active = skipRest(squats(begin(lower.id, 490)))
+    if (scene === 'no-weight-set') active = setNumbers(active, active.exercises[1].sets[0].id, { weight: 40, reps: 12 })
+    break
+  }
   case 'none': state.routines = []; break
   case 'finished': records.push(finish(all(), now())!); break
   case 'unset': state.plans = []; records.length = 0; break
@@ -123,6 +134,8 @@ const native: Native = {
 
 void mount(native, now, seed, options).then((store) => {
   Object.assign(window, { store })
+  // 화면이 바뀜을 듣기 시작한 뒤에 누른다.
+  if (scene === 'run-asked') setTimeout(() => store.markRunDone(), 100)
   // 1세트까지 저장된 뒤 2세트가 실패한 모습.
   if (scene === 'save-fail') {
     const a = store.active!

@@ -3,7 +3,7 @@ import { todayExercises } from './numbers.ts'
 import type { AppState, DoneExercise, Exercise, Memo, RecordFile, Rule, SetNumbers } from './types.ts'
 
 export type ActiveSet = SetNumbers & { id: string; done: boolean; doneAt?: number }
-export type ActiveExercise = { exercise: Exercise; sets: ActiveSet[]; rest: number; rule?: Rule; note?: string; weightUnset?: boolean }
+export type ActiveExercise = { exercise: Exercise; sets: ActiveSet[]; rest: number; rule?: Rule; note?: string }
 /** 남은 초가 아니라 끝나는 시각(1970년 기준 밀리초)을 담는다. */
 export type Rest = { setId: string; endsAt: number; total: number }
 export type Adjustment = { exerciseId: string; bySetId: string; before: ActiveSet[]; text: string }
@@ -40,7 +40,6 @@ export function start(state: AppState, routineId: string, records: RecordFile[],
     gym: state.gym,
     exercises: list.map(({ sets, ...rest }) => ({
       ...rest,
-      weightUnset: rest.exercise.load !== 'bodyweight' && sets.every((s) => s.weight === null),
       sets: sets.map((s) => ({ ...s, id: newId(), done: false })),
     })),
     current: 0,
@@ -51,6 +50,13 @@ export function start(state: AppState, routineId: string, records: RecordFile[],
 export const isFinished = (e: ActiveExercise) => e.sets.every((s) => s.done)
 /** 지금 할 세트의 자리. 모두 마쳤으면 -1. */
 export const nextSet = (e: ActiveExercise) => e.sets.findIndex((s) => !s.done)
+
+/** 무게를 정해야 마칠 수 있는 세트. 맨몸은 원래 무게가 없다. */
+export const needsWeight = (e: ActiveExercise, set: ActiveSet) => e.exercise.load !== 'bodyweight' && set.weight === null
+
+const FIRST_WEIGHT = 20
+/** 비어 있으면 −와 + 모두 20kg에서 시작한다. */
+export const stepWeight = (weight: number | null, by: 1 | -1, step: number) => (weight === null ? FIRST_WEIGHT : weight + by * step)
 
 function withSets(a: Active, index: number, change: (sets: ActiveSet[]) => ActiveSet[]): Active {
   return { ...a, exercises: a.exercises.map((e, i) => (i === index ? { ...e, sets: change(e.sets) } : e)) }
@@ -86,10 +92,11 @@ function adjust(a: Active, index: number, setIndex: number): Active {
   }
 }
 
-/** 지금 운동의 지금 세트만 마칠 수 있다. */
+/** 지금 운동의 지금 세트만, 무게를 정한 뒤에 마칠 수 있다. */
 export function completeSet(a: Active, setId: string, now: number): Active {
   const at = find(a, setId)
   if (!at || at.exercise !== a.current || at.set !== nextSet(a.exercises[at.exercise])) return a
+  if (needsWeight(a.exercises[at.exercise], a.exercises[at.exercise].sets[at.set])) return a
   let next = withSets(a, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: true, doneAt: now } : s)))
   next = adjust(next, at.exercise, at.set)
   const { rest: total } = a.exercises[at.exercise]
@@ -112,10 +119,10 @@ export function setNumbers(a: Active, setId: string, n: SetNumbers): Active {
   const at = find(a, setId)
   if (!at) return a
   const to: SetNumbers = { weight: n.weight === null ? null : Math.max(0, n.weight), reps: Math.max(1, n.reps) }
-  // 무게를 정한 적 없는 운동이면 첫 세트를 마칠 때까지 남은 세트도 같은 무게로 둔다.
-  const opening = a.exercises[at.exercise].weightUnset && at.set === 0 && a.exercises[at.exercise].sets.every((s) => !s.done)
+  // 비어 있던 무게를 정하면 비어 있는 다른 세트에도 넣는다.
+  const filling = a.exercises[at.exercise].sets[at.set].weight === null
   return withSets(a, at.exercise, (sets) => sets.map((s) =>
-    s.id === setId ? { ...s, ...to } : opening ? { ...s, weight: to.weight } : s))
+    s.id === setId ? { ...s, ...to } : filling && !s.done && s.weight === null ? { ...s, weight: to.weight } : s))
 }
 
 /** 아직 하지 않은 세트만 원래 숫자로 돌린다. */
