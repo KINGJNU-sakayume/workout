@@ -332,6 +332,16 @@ const brief = (v: View) => [
   ...v.exercises.flatMap((e) => e.sets.map((s) => `${s.weight ?? '-'}x${s.reps}${s.done ? '+' : ''}`)),
 ].join(',')
 
+test('워치에서 고친 숫자는 아래 세트에도 이어지고, 늦게 온 완료는 폰에서 고친 아래 세트를 되돌리지 않는다', () => {
+  const a = start(seed, seed.routines[0].id, [], clock, () => `s${++count}`)
+  const { sets } = a.exercises[0]
+  const pairs = (x: Active) => x.exercises[0].sets.map((s) => [s.weight, s.reps])
+  const edited = applyWatch(a, { id: `e${++count}`, type: 'numbers', at: T(), setId: sets[0].id, weight: 45, reps: 8 })
+  assert.deepEqual(pairs(edited), sets.map(() => [45, 8]))
+  const late = applyWatch(edited, done(a))
+  assert.deepEqual(pairs(late), sets.map((s, i) => (i === 0 ? [s.weight, s.reps] : [45, 8])))
+})
+
 test('워치의 Swift 규칙과 맞춰 볼 자료가 지금 규칙과 같다', () => {
   const random = dice(7)
   const pick = <X,>(list: X[]) => list[Math.floor(random() * list.length)]

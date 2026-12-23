@@ -41,7 +41,8 @@ function change(a: Active, e: WatchEvent): Active {
       : doneCardio(isFinished(a.exercises[a.current]) ? { ...a, current: index } : a, setId, e.reps, e.at)
   }
   const weight = e.weight ?? null
-  const next = weight === set.weight && e.reps === set.reps ? a : setNumbers(a, setId, { weight, reps: e.reps })
+  // 고친 것은 `numbers`로 먼저 온다. 마칠 때 숫자가 다르면 폰에서 그 사이 고친 것이므로 아래 세트는 건드리지 않는다.
+  const next = weight === set.weight && e.reps === set.reps ? a : setNumbers(a, setId, { weight, reps: e.reps }, e.type === 'complete')
   if (e.type === 'numbers') return next
   const here = index === a.current || isFinished(a.exercises[a.current])
   return here && exercise.sets[nextSet(exercise)].id === setId ? completeSet({ ...next, current: index }, setId, e.at) : markDone(next, setId, e.at)

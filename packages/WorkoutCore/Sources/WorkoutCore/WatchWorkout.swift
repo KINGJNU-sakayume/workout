@@ -169,7 +169,7 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         let here = at.exercise == current || exercises[current].isFinished
         let isNext = exercises[at.exercise].next == at.set
         let set = exercises[at.exercise].sets[at.set]
-        if set.weight != e.weight || set.reps != reps { setNumbers(at, weight: e.weight, reps: reps) }
+        if set.weight != e.weight || set.reps != reps { setNumbers(at, weight: e.weight, reps: reps, only: e.type == .complete) }
         guard e.type == .complete else { return }
         if here, isNext {
             current = at.exercise
@@ -212,8 +212,17 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         return nil
     }
 
-    private mutating func setNumbers(_ at: (exercise: Int, set: Int), weight: Double?, reps: Int) {
+    /// 바꾼 값은 아래의 아직 하지 않은 세트에도 이어진다. `only`면 그 세트만 바꾼다.
+    private mutating func setNumbers(_ at: (exercise: Int, set: Int), weight: Double?, reps: Int, only: Bool) {
         let weight = weight.map { max(0, $0) }
+        let reps = max(1, reps)
+        let from = exercises[at.exercise].sets[at.set]
+        if !only {
+            for i in exercises[at.exercise].sets.indices where i > at.set && !exercises[at.exercise].sets[i].done {
+                if weight != from.weight { exercises[at.exercise].sets[i].weight = weight }
+                if reps != from.reps { exercises[at.exercise].sets[i].reps = reps }
+            }
+        }
         // 비어 있던 무게를 정하면 비어 있는 다른 세트에도 넣는다.
         if exercises[at.exercise].sets[at.set].weight == nil {
             for i in exercises[at.exercise].sets.indices {
@@ -222,7 +231,7 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
             }
         }
         exercises[at.exercise].sets[at.set].weight = weight
-        exercises[at.exercise].sets[at.set].reps = max(1, reps)
+        exercises[at.exercise].sets[at.set].reps = reps
     }
 
     private mutating func complete(_ at: (exercise: Int, set: Int), at time: Double) {

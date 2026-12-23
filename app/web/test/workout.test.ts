@@ -68,20 +68,20 @@ test('목표를 못 채우면 규칙대로 남은 세트가 바뀌고 되돌릴 
   assert.deepEqual(numbers(a), [{ weight: 40, reps: 12 }, { weight: 40, reps: 7 }, { weight: 35, reps: 10 }])
   assert.equal(a.adjustment?.text, '7회라서 남은 세트를 35kg 10회로 바꿨어요')
   const undone = undoAdjustment(a)
-  assert.deepEqual(numbers(undone)[2], { weight: 40, reps: 12 })
+  assert.deepEqual(numbers(undone)[2], { weight: 40, reps: 7 })
   assert.equal(undone.adjustment, undefined)
   assert.equal(set(undone, 0, 1).done, true)
 })
 
 test('바뀌게 한 세트를 취소하면 바뀐 숫자도 돌아간다', () => {
   const a = doSet(doSet(begin({ id: 'a', rule }), 0, 0), 0, 1, 7)
-  assert.deepEqual(numbers(uncheckSet(a, set(a, 0, 1).id))[2], { weight: 40, reps: 12 })
+  assert.deepEqual(numbers(uncheckSet(a, set(a, 0, 1).id))[2], { weight: 40, reps: 7 })
 })
 
 test('되돌려도 그 사이 마친 세트의 숫자는 바뀌지 않는다', () => {
   let a = doSet(doSet(begin({ id: 'a', sets: 4, rule }), 0, 0), 0, 1, 7)
   a = undoAdjustment(doSet(a, 0, 2))
-  assert.deepEqual(numbers(a).slice(2), [{ weight: 35, reps: 10 }, { weight: 40, reps: 12 }])
+  assert.deepEqual(numbers(a).slice(2), [{ weight: 35, reps: 10 }, { weight: 40, reps: 7 }])
 })
 
 test('규칙의 횟수를 채웠거나 규칙의 세트가 아니면 바꾸지 않는다', () => {
@@ -131,19 +131,19 @@ test('맨몸과 무게가 있는 세트에는 무게를 묻지 않는다', () =>
   assert.equal(set(doSet(a, 0, 0), 0, 0).done, true)
 })
 
-test('40을 확인: 빈 세트가 모두 40kg이고, 이후 고친 무게는 그 세트만 바꾼다', () => {
+test('40을 확인: 빈 세트가 모두 40kg이고, 다른 운동은 그대로다', () => {
   let a = begin({ id: 'a', weight: null }, { id: 'b', weight: null })
   a = setNumbers(a, set(a, 0, 0).id, { weight: 40, reps: 11 })
-  assert.deepEqual(numbers(a), [{ weight: 40, reps: 11 }, { weight: 40, reps: 12 }, { weight: 40, reps: 12 }])
+  assert.deepEqual(numbers(a), [{ weight: 40, reps: 11 }, { weight: 40, reps: 11 }, { weight: 40, reps: 11 }])
   assert.deepEqual(numbers(a, 1).map((n) => n.weight), [null, null, null])
   a = setNumbers(a, set(a, 0, 0).id, { weight: 45, reps: 11 })
-  assert.deepEqual(numbers(a).map((n) => n.weight), [45, 40, 40])
+  assert.deepEqual(numbers(a).map((n) => n.weight), [45, 45, 45])
 })
 
-test('무게가 비어 있을 때 횟수만 고치면 그 세트의 횟수만 바뀐다', () => {
+test('무게가 비어 있을 때 횟수만 고치면 무게는 빈 채로 횟수가 이어진다', () => {
   const a = begin({ id: 'a', weight: null })
   assert.deepEqual(numbers(setNumbers(a, set(a, 0, 0).id, { weight: null, reps: 8 })),
-    [{ weight: null, reps: 8 }, { weight: null, reps: 12 }, { weight: null, reps: 12 }])
+    [{ weight: null, reps: 8 }, { weight: null, reps: 8 }, { weight: null, reps: 8 }])
 })
 
 test('무게를 채워도 이미 마친 세트의 기록은 바꾸지 않는다', () => {
@@ -158,9 +158,27 @@ test('비어 있을 때 −나 +를 처음 누르면 20kg에서 시작한다', (
   assert.deepEqual([stepWeight(20, 1, 5), stepWeight(22.5, -1, 2.5)], [25, 20])
 })
 
-test('무게가 있는 운동은 그 세트만 바뀐다', () => {
+test('첫 세트를 45kg 8회로 바꾸면 모두 바뀌고, 둘째 세트를 다시 바꾸면 둘째부터 바뀐다', () => {
+  let a = begin({ id: 'a' })
+  a = setNumbers(a, set(a, 0, 0).id, { weight: 45, reps: 12 })
+  a = setNumbers(a, set(a, 0, 0).id, { weight: 45, reps: 8 })
+  assert.deepEqual(numbers(a), [{ weight: 45, reps: 8 }, { weight: 45, reps: 8 }, { weight: 45, reps: 8 }])
+  a = doSet(a, 0, 0)
+  a = setNumbers(a, set(a, 0, 1).id, { weight: 40, reps: 8 })
+  a = setNumbers(a, set(a, 0, 1).id, { weight: 40, reps: 10 })
+  assert.deepEqual(numbers(a), [{ weight: 45, reps: 8 }, { weight: 40, reps: 10 }, { weight: 40, reps: 10 }])
+})
+
+test('바꾼 값만 이어진다. 세트마다 무게가 다르면 횟수만 고쳐도 무게는 남는다', () => {
   const a = begin({ id: 'a' })
-  assert.deepEqual(numbers(setNumbers(a, set(a, 0, 0).id, { weight: 45, reps: 12 })).map((n) => n.weight), [45, 40, 40])
+  a.exercises[0].sets[2].weight = 35
+  assert.deepEqual(numbers(setNumbers(a, set(a, 0, 0).id, { weight: 40, reps: 10 })),
+    [{ weight: 40, reps: 10 }, { weight: 40, reps: 10 }, { weight: 35, reps: 10 }])
+})
+
+test('마친 세트의 숫자를 고쳐도 남은 세트는 그대로다', () => {
+  const a = doSet(begin({ id: 'a' }), 0, 0)
+  assert.deepEqual(numbers(setNumbers(a, set(a, 0, 0).id, { weight: 50, reps: 5 })).map((n) => n.weight), [50, 40, 40])
 })
 
 test('무게와 횟수는 0 아래로 내려가지 않고 횟수는 한 번 이상이다', () => {

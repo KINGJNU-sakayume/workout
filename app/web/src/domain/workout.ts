@@ -155,7 +155,8 @@ export function uncheckSet(a: Active, setId: string): Active {
   return withSets(next, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: false, doneAt: undefined, distance: undefined } : s)))
 }
 
-export function setNumbers(a: Active, setId: string, n: SetNumbers): Active {
+/** 바꾼 값은 아래의 아직 하지 않은 세트에도 이어진다. `only`면 그 세트만 바꾼다. */
+export function setNumbers(a: Active, setId: string, n: SetNumbers, only = false): Active {
   const at = find(a, setId)
   if (!at) return a
   const { exercise } = a.exercises[at.exercise]
@@ -164,9 +165,15 @@ export function setNumbers(a: Active, setId: string, n: SetNumbers): Active {
   }
   const to: SetNumbers = { weight: n.weight === null ? null : Math.max(0, n.weight), reps: Math.max(1, n.reps) }
   // 비어 있던 무게를 정하면 비어 있는 다른 세트에도 넣는다.
-  const filling = a.exercises[at.exercise].sets[at.set].weight === null
-  return withSets(a, at.exercise, (sets) => sets.map((s) =>
-    s.id === setId ? { ...s, ...to } : filling && !s.done && s.weight === null ? { ...s, weight: to.weight } : s))
+  const from = a.exercises[at.exercise].sets[at.set]
+  const filling = from.weight === null
+  const changed: Partial<SetNumbers> = { ...(to.weight !== from.weight && { weight: to.weight }), ...(to.reps !== from.reps && { reps: to.reps }) }
+  return withSets(a, at.exercise, (sets) => sets.map((s, i) => {
+    if (s.id === setId) return { ...s, ...to }
+    if (s.done) return s
+    if (i > at.set && !from.done && !only) return { ...s, ...changed }
+    return filling && s.weight === null ? { ...s, weight: to.weight } : s
+  }))
 }
 
 /** 아직 하지 않은 세트만 원래 숫자로 돌린다. */
