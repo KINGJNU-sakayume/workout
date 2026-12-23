@@ -6,7 +6,6 @@ const tabs: { id: Tab; name: string; path: string; dots?: [number, number][] }[]
   { id: 'routines', name: '루틴', path: 'M4 9a8 8 0 0 1 14-2.5M20 15a8 8 0 0 1-14 2.5M18.5 3v4h-4M5.5 21v-4h4' },
   { id: 'settings', name: '설정', path: 'M4 8h9M19 8h1M4 16h1M11 16h9', dots: [[16, 8], [8, 16]] },
 ]
-export const tabName = (id: Tab) => tabs.find((t) => t.id === id)!.name
 
 export function TabBar({ tab, onSelect }: { tab: Tab; onSelect: (tab: Tab) => void }) {
   return (

@@ -1,6 +1,7 @@
 // 화면이 보는 데이터와 폰에 쓰는 순서. 화면은 바로 바뀌고, 저장은 될 때까지 다시 한다.
 import { changeDay, complete, type DayPlan } from '../../../packages/schedule/src/schedule.ts'
 import { isCompleted, type AppState, type RecordFile } from './domain/types.ts'
+import { openFrom } from './domain/calendar.ts'
 import { activityOf } from './domain/today.ts'
 import { addMemo, finish, localDate, start, type Active } from './domain/workout.ts'
 import { isActive, isRecord, isState } from './files.ts'
@@ -11,7 +12,7 @@ const LAST_STATE = 'state-last'
 const RETRY_SECONDS = [1, 2, 4, 5]
 
 /** 파일 이름에 쓸 수 있는 소문자와 숫자만 쓴다. */
-function newId(): string {
+export function newId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
@@ -198,14 +199,28 @@ export class Store {
   }
 
   changeToday(plan: DayPlan): void {
-    const { today } = this
-    const { schedule } = this.state
-    // 오늘 이미 하나를 마쳤으면 차례는 벌써 움직였다. 오늘 더 할 것만 적어 둔다.
-    const next = this.records.some((r) => r.date === today && isCompleted(r))
-      ? { ...schedule, overrides: { ...schedule.overrides, [today]: plan } }
-      : changeDay(schedule, today, today, plan)
-    this.state = { ...this.state, schedule: next }
-    this.put('state', this.state)
+    this.changeDay(this.today, plan)
+  }
+
+  /** 오늘이나 앞날에 할 것을 바꾼다. */
+  changeDay(date: string, plan: DayPlan): void {
+    const { today, records } = this
+    this.edit((state) => {
+      const { schedule } = state
+      // 오늘 이미 하나를 마쳤으면 차례는 벌써 움직였다. 오늘 더 할 것만 적어 둔다.
+      const next = date === today && records.some((r) => r.date === today && isCompleted(r))
+        ? { ...schedule, overrides: { ...schedule.overrides, [today]: plan } }
+        : changeDay(schedule, openFrom(state, records, today), date, plan)
+      return { ...state, schedule: next }
+    })
+  }
+
+  /** 루틴, 순서, 운동, 설정을 고친다. 바로 저장한다. */
+  edit(change: (state: AppState) => AppState): void {
+    const next = change(this.state)
+    if (next === this.state) return
+    this.state = next
+    this.put('state', next)
     this.changed()
   }
 

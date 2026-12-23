@@ -51,4 +51,6 @@ export type AppState = {
   plans: Plan[]
   usedPlanIds: string[]
   gym: string
+  /** 쉬는 시간이 끝나면 알린다. 없으면 켜진 것이다. */
+  restAlarm?: boolean
 }

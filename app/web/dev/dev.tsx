@@ -66,6 +66,8 @@ const withMemos = (a: Active) => addMemo(goTo(addMemo(goTo(a, 1), pain, newId), 
 
 let active: Active | null = null
 let options: Parameters<typeof mount>[3] = {}
+/** 열린 뒤 차례로 누를 버튼의 글이나 이름. */
+let presses: string[] = []
 let broken = ''
 let photo: 'saved' | 'denied' = 'saved'
 const first = () => complete(squats(begin()))
@@ -118,6 +120,52 @@ switch (scene) {
   }) }; break
 }
 
+/** 그림에 있는 루틴의 기본 숫자. */
+const numbered = () => { state.routines = state.routines.map((r) => (r === lower ? { ...r, items: r.items.map((item, i) => ({ ...item, weight: weights[i] })) } : r)) }
+const tabs: Record<string, [typeof options, string[]?]> = {
+  calendar: [{ tab: 'calendar' }],
+  'calendar-rest': [{ tab: 'calendar', selected: '2026-12-25' }, ['휴식']],
+  history: [{ tab: 'calendar', page: { at: 'day', date: '2026-12-23' } }],
+  routines: [{ tab: 'routines' }],
+  cycle: [{ page: { at: 'order' } }],
+  'cycle-add': [{ page: { at: 'order' } }, ['순서에 추가']],
+  weekly: [{ page: { at: 'order' } }, ['요일마다', '수하체']],
+  routine: [{ page: { at: 'routine', id: lower.id } }],
+  'routine-edit': [{ page: { at: 'routine', id: lower.id } }, ['편집']],
+  'routine-removed': [{ page: { at: 'routine', id: lower.id } }, ['편집', '힙 어덕션 빼기']],
+  'routine-item': [{ page: { at: 'routine', id: lower.id } }, ['레그 익스텐션40kg, 12회 3세트']],
+  'routine-delete': [{ page: { at: 'routine', id: lower.id } }, ['편집', '루틴 삭제']],
+  'routine-name': [{ page: { at: 'routine', id: lower.id } }, ['편집', '이름 바꾸기']],
+  'new-routine': [{ page: { at: 'new-routine' } }],
+  'exercise-add': [{ page: { at: 'routine', id: lower.id } }, ['운동 추가', '덤벨 런지', '루마니안 데드리프트']],
+  'exercise-new': [{ page: { at: 'routine', id: lower.id } }, ['운동 추가', '새 운동 만들기']],
+  exercises: [{ page: { at: 'exercises' } }, ['하체']],
+  'exercise-edit': [{ page: { at: 'exercises' } }, ['하체', '레그 익스텐션']],
+  link: [{ page: { at: 'exercises' } }, ['하체', '레그 익스텐션', '영상 링크youtube.com/watch?v=예시']],
+  settings: [{ tab: 'settings' }],
+}
+if (tabs[scene]) {
+  numbered()
+  options = tabs[scene][0]
+  presses = tabs[scene][1] ?? []
+  state.gym = '우리 동네 헬스장'
+  state.exercises = state.exercises.map((e) => (e.id === 'leg-extension' ? { ...e, video: 'https://youtube.com/watch?v=예시' } : e))
+  if (scene === 'history') {
+    const today = finish(all(), now())!
+    today.memos = withMemos(all()).memos.slice(0, 1)
+    records.push(today)
+  } else if (scene.startsWith('calendar')) {
+    records.length = 0
+    for (const [routine, days] of [[upper, [1, 5, 9, 14, 19]], [null, [2, 7, 11, 15, 22]], [lower, [3, 8, 12, 16]]] as const) {
+      for (const day of days) {
+        records.push(record(`2026-12-${String(day).padStart(2, '0')}`, routine
+          ? { routineId: routine.id, routineName: routine.name, exercises: [done('push-up', null, [10])] } : { kind: 'run' }))
+      }
+    }
+  }
+  state.schedule = { ...state.schedule, countedRecordIds: records.map((r) => r.id) }
+}
+
 const native: Native = {
   async readAll() {
     return { state, ...(active ? { active } : {}), ...Object.fromEntries(records.map((r) => [`records/${r.id}`, r])) }
@@ -134,6 +182,11 @@ const native: Native = {
 
 void mount(native, now, seed, options).then((store) => {
   Object.assign(window, { store })
+  presses.forEach((text, i) => setTimeout(() => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === text || b.ariaLabel === text)
+    if (button) button.click()
+    else console.error('누를 버튼이 없음', text)
+  }, 100 + i * 450))
   // 화면이 바뀜을 듣기 시작한 뒤에 누른다.
   if (scene === 'run-asked') setTimeout(() => store.markRunDone(), 100)
   // 1세트까지 저장된 뒤 2세트가 실패한 모습.

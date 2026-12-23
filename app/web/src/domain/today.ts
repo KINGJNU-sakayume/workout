@@ -5,10 +5,10 @@ export const RUN = '러닝'
 export const REST = '휴식'
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
-const same = (a: DayPlan, b: DayPlan) =>
+export const same = (a: DayPlan, b: DayPlan) =>
   a.kind === 'routine' && b.kind === 'routine' ? a.routineId === b.routineId : a.kind === b.kind
 export const activityOf = (r: RecordFile): Activity => (r.kind === 'run' ? { kind: 'run' } : { kind: 'routine', routineId: r.routineId! })
-const unique = <T extends DayPlan>(plans: T[]) => plans.filter((p, i) => plans.findIndex((q) => same(p, q)) === i)
+export const unique = <T extends DayPlan>(plans: T[]) => plans.filter((p, i) => plans.findIndex((q) => same(p, q)) === i)
 
 export function planName(state: AppState, plan: DayPlan): string {
   if (plan.kind === 'routine') return state.routines.find((r) => r.id === plan.routineId)?.name ?? ''

@@ -19,3 +19,14 @@ export function checkName(kind: keyof typeof LIMITS, text: string, others: strin
   if (others.some((other) => key(other) === key(name))) return { ok: false, message: '같은 이름이 있어요' }
   return { ok: true }
 }
+
+/** 저장할 링크. 비우면 지운다. */
+export function checkLink(text: string): { ok: boolean; message?: string; link?: string } {
+  const typed = text.trim()
+  if (!typed) return { ok: true, link: undefined }
+  const link = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`
+  const url = URL.canParse(link) && !/\s/.test(link) ? new URL(link) : undefined
+  return url && !url.username && url.hostname.includes('.') ? { ok: true, link } : { ok: false, message: '주소를 확인해 주세요' }
+}
+
+export const shortLink = (link: string) => link.replace(/^https:\/\//, '')

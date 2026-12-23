@@ -4,7 +4,7 @@ import type { Native } from '../native.ts'
 import { drawShareImage } from '../shareImage.ts'
 import { Check, Notice, useScreen } from '../ui/parts.tsx'
 
-export function Summary({ record, native, onClose }: { record: RecordFile; native: Native; onClose: () => void }) {
+export function Summary({ record, past, native, onClose }: { record: RecordFile; past?: boolean; native: Native; onClose: () => void }) {
   useScreen('summary')
   const [png, setPng] = useState<string>()
   const [photo, setPhoto] = useState<'saved' | 'denied'>()
@@ -22,7 +22,7 @@ export function Summary({ record, native, onClose }: { record: RecordFile; nativ
   return (
     <div class="screen summary">
       <div class="body">
-        <h1>오늘 {record.routineName} 요약</h1>
+        <h1>{!past && '오늘 '}{record.routineName} 요약</h1>
         <div class="scroll">
           <img alt={`${record.routineName} 요약 이미지`} src={png && `data:image/png;base64,${png}`} />
           <div class="buttons">

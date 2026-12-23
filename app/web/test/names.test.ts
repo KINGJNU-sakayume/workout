@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkName } from '../src/domain/names.ts'
+import { checkLink, checkName, shortLink } from '../src/domain/names.ts'
 
 const same = { ok: false, message: '같은 이름이 있어요' }
 
@@ -47,4 +47,22 @@ test('러닝과 휴식은 루틴에만 쓸 수 없다', () => {
 test('화면에 보이는 글자 하나를 1로 센다', () => {
   assert.deepEqual(checkName('routine', '👨‍👩‍👧👍🏽가나', []), { ok: true })
   assert.deepEqual(checkName('routine', '가슴삼두'.normalize('NFD'), []), { ok: true })
+})
+
+test('영상 링크: https://를 붙여 저장하고, 비울 수 있다', () => {
+  assert.deepEqual(checkLink(' youtu.be/예시 '), { ok: true, link: 'https://youtu.be/예시' })
+  assert.deepEqual(checkLink('https://youtu.be/a?t=1'), { ok: true, link: 'https://youtu.be/a?t=1' })
+  assert.deepEqual(checkLink('HTTP://youtu.be/a'), { ok: true, link: 'HTTP://youtu.be/a' })
+  assert.deepEqual(checkLink('  '), { ok: true, link: undefined })
+})
+
+test('영상 링크: 주소가 아니면 알린다', () => {
+  for (const text of ['스쿼트 영상', '영상', 'javascript:alert(1)', 'https://', 'youtu.be/a b', 'file:///a.b']) {
+    assert.deepEqual(checkLink(text), { ok: false, message: '주소를 확인해 주세요' }, text)
+  }
+})
+
+test('영상 링크는 https:// 없이 보여준다', () => {
+  assert.equal(shortLink('https://youtube.com/watch?v=a'), 'youtube.com/watch?v=a')
+  assert.equal(shortLink('http://a.kr'), 'http://a.kr')
 })

@@ -27,6 +27,7 @@ export function Today({ store, onSummary, onNewRoutine }: Props) {
     return <div class="body today"><div class="none"><h1>루틴이 없어요</h1><button class="primary" onClick={onNewRoutine}>새 루틴 만들기</button></div></div>
   }
   const { plan, name, done } = todayView(state, records, today)
+  const exercises = plan.kind === 'routine' ? todayExercises(state, plan.routineId, records, today).list : []
   return (
     <div class={open ? 'body today open' : 'body today'} onClick={() => setOpen(false)}>
       <div class="headline">
@@ -54,8 +55,8 @@ export function Today({ store, onSummary, onNewRoutine }: Props) {
             <List rows={finished(done)} />
             <button class="primary quiet" onClick={() => onSummary(done)}>오늘 요약 보기</button>
           </> : <>
-            <List rows={planned(todayExercises(state, plan.routineId, records, today).list)} />
-            <button class="primary" onClick={() => store.startWorkout(plan.routineId)}>운동 시작</button>
+            <List rows={planned(exercises)} />
+            <button class="primary" disabled={exercises.length === 0} onClick={() => store.startWorkout(plan.routineId)}>운동 시작</button>
           </>}
       </div>
     </div>

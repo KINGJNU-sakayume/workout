@@ -27,6 +27,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 
 /* 누르는 것 */
 .primary { flex-shrink: 0; height: 72px; border-radius: 22px; background: var(--blue); color: #FFFFFF; font-size: 22px; font-weight: 700 }
+.primary:disabled { background: var(--done); color: #6B7986 }
 .primary.quiet { background: var(--done); color: var(--ink) }
 .second { flex-shrink: 0; height: 56px; border-radius: 18px; background: var(--ink); color: #FFFFFF; font-size: 18px; font-weight: 700 }
 .second.quiet { background: var(--done); color: var(--ink) }
@@ -74,9 +75,6 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .none { flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; text-align: center; font-size: 40px; line-height: 56px }
 .none h1 { font-size: 40px; line-height: 56px; letter-spacing: -0.03em }
 .none .primary { margin-top: 28px; line-height: normal }
-.placeholder { padding-top: max(46px, var(--safe-top)) }
-.placeholder h1 { font-size: 34px; line-height: 44px }
-
 /* 운동 중 */
 .top { flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; font-size: 15px; line-height: 22px; font-weight: 600 }
 .top button { display: inline-flex; align-items: center; gap: 6px; height: 44px; margin: -11px 0 }
@@ -194,3 +192,136 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .summary p { margin: 8px 0 0; font-size: 15px; line-height: 22px; white-space: pre-wrap }
 .summary h2 + p { margin-top: 6px }
 .summary p b { display: block; font-weight: 600 }
+
+/* 달력, 루틴, 설정 */
+.tab-page, .calendar { padding-top: max(40px, var(--safe-top)) }
+.heading { flex-shrink: 0; min-height: 56px; display: flex; justify-content: space-between; align-items: center }
+.heading h1 { font-size: 34px; line-height: 44px; white-space: nowrap }
+.heading .text { padding-left: 16px; font-size: 15px; white-space: nowrap }
+.bar + .heading, .bar + .grow > .heading { margin-top: 8px }
+.grow { flex: 1 1 0; display: flex; flex-direction: column; margin: 0 -24px; padding: 0 24px max(16px, var(--safe-bottom)); overflow-x: hidden }
+.grow > * { flex-shrink: 0 }
+.tab-page .grow, .routine .grow { padding-bottom: 16px }
+.wide { flex-shrink: 0; height: 60px; border-radius: 18px; background: var(--blue); color: #FFFFFF; font-size: 19px; font-weight: 700 }
+.wide.dark { background: var(--ink) }
+.wide:disabled { background: var(--done); color: #6B7986 }
+.wide.last { margin: 12px 0 max(28px, var(--safe-bottom)) }
+.wide.last.raised { margin-bottom: 16px }
+
+.calendar { padding-left: 12px; padding-right: 12px }
+.heading span { display: flex; margin-right: -14px }
+.heading span button { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center }
+.week-names, .week { flex-shrink: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) }
+.week-names { height: 28px; align-items: center; text-align: center; font-size: 13px; color: var(--muted) }
+.calendar .scroll { flex: 1 1 0; margin: 0 -12px; padding: 0 12px; overflow-x: hidden }
+.week { height: 108px; border-top: 1px solid var(--hairline) }
+.day { min-width: 0; display: flex; flex-direction: column; align-items: center; color: var(--muted); font-size: 16px; line-height: 22px; white-space: nowrap }
+.day b { min-width: 28px; height: 28px; margin: 7px 0; border-radius: 14px; font-size: 17px; line-height: 28px; font-weight: 600 }
+/* 네 글자 이름도 옆 칸에 닿지 않는다. */
+.day .long { font-size: 13px }
+.day .did, .day.selected span { color: var(--ink); font-weight: 700 }
+.day.selected b { background: var(--ink); color: #FFFFFF }
+.day.is-today b { background: var(--blue); color: #FFFFFF }
+.day.is-today span { color: var(--blue); font-weight: 700 }
+.day-choices { height: 65px; margin: -12px -12px 0; padding: 0 20px; border-top: 1px solid var(--hairline); background: #FFFFFF; display: flex; justify-content: space-between; align-items: center;
+  overflow-x: auto; scrollbar-width: none }
+.day-choices button { flex-shrink: 0; min-width: 64px; height: 48px; padding: 0 6px; color: var(--muted); font-size: 19px; font-weight: 500; white-space: nowrap }
+.day-choices [aria-pressed=true] { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px }
+
+.history .scroll { flex: 1 1 0; display: flex; flex-direction: column; padding-bottom: max(28px, var(--safe-bottom)) }
+.history section { flex: 1 0 auto; display: flex; flex-direction: column; padding-top: 18px }
+.stats { margin-top: 4px; font-size: 16px; line-height: 25px; color: var(--muted) }
+.records { margin: 16px 0 }
+.records > div { padding: 12px 0; border-top: 1px solid var(--hairline) }
+.records > div > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 17px }
+.records b { font-weight: 600 }
+.records .num { font-size: 19px; font-weight: 600; text-align: right }
+.records p { margin: 8px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--done); font-size: 15px; line-height: 23px; white-space: pre-wrap }
+.history .wide { margin-top: auto }
+
+.lines > .heading { margin-bottom: 10px }
+.tab-page > .heading { margin-bottom: 10px }
+.line-row, .detail, .switch { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 65px; border-top: 1px solid var(--hairline); text-align: left; font-size: 17px }
+.line-row.tall { min-height: 81px }
+.line-row > span:first-child, .two { min-width: 0 }
+.lines b { display: block; font-size: 18px; line-height: 26px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.lines small { display: block; font-size: 14px; line-height: 20px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.line-row svg, .detail svg { flex-shrink: 0 }
+.settings > * { min-height: 64px }
+.settings .line-row:has(small) { min-height: 76px }
+.split { height: 30px }
+.add { width: 100%; height: 60px; border-top: 1px solid var(--hairline); color: var(--blue); font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; align-items: center }
+.pick { display: block; width: 100%; height: 52px; color: var(--muted); font-size: 18px; font-weight: 500; text-align: left }
+.pick.inset { height: 48px; padding-left: 56px }
+.pick.right { padding-right: 22px; font-size: 17px; text-align: right }
+.fold { flex-shrink: 0 }
+.fold.up { transform: rotate(180deg) }
+.modes { display: flex; gap: 24px; margin-bottom: 14px }
+.modes button { height: 44px; border-bottom: 3px solid transparent; color: var(--muted); font-size: 18px; font-weight: 500 }
+.modes [aria-selected=true] { border-color: var(--ink); color: var(--ink); font-weight: 700 }
+.unfold.front { position: relative }
+.weekday { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; height: 60px; border-top: 1px solid var(--hairline); text-align: left }
+.weekday > span { font-size: 17px; color: var(--muted) }
+.weekday b.off { font-weight: 400 }
+.weekday .fold, .detail .fold { color: var(--muted) }
+
+.sort-row { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; min-height: 65px; border-top: 1px solid var(--hairline) }
+.dragging .sort-row { transition: transform 0.15s }
+.dragging .held { z-index: 1; transition: none; margin: 0 -12px; padding: 0 12px; border-top-color: transparent; border-radius: 14px; background: #FFFFFF; box-shadow: 0 8px 22px rgba(20, 32, 43, 0.2) }
+.minus { width: 40px; height: 56px; display: flex; align-items: center }
+.minus:disabled { visibility: hidden }
+.handle { width: 40px; height: 56px; display: flex; align-items: center; justify-content: flex-end; touch-action: none }
+.spoken, .spoken button { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; clip-path: inset(50%) }
+.routine > .notice { margin-top: 0 }
+.routine-actions { flex-shrink: 0; display: flex; justify-content: space-between; margin: 8px 0 max(28px, var(--safe-bottom)) }
+.routine-actions button { height: 48px; color: var(--muted); font-size: 16px; font-weight: 600 }
+.panel.confirm { height: 320px }
+.sheet { position: relative; flex-shrink: 0; padding: 24px 24px max(30px, var(--safe-bottom)); border-radius: 28px 28px 0 0; background: #FFFFFF; box-shadow: 0 -8px 28px rgba(20, 32, 43, 0.16) }
+.sheet h2 { margin: 0 0 8px; font-size: 20px; line-height: 28px; font-weight: 700 }
+.sheet > div { display: flex; justify-content: space-between; align-items: center; height: 61px; border-top: 1px solid var(--hairline) }
+.sheet b { font-size: 17px; font-weight: 600 }
+.sheet div > span { display: flex; align-items: center; gap: 8px }
+.sheet .num { margin-right: 8px; font-size: 30px; font-weight: 700 }
+.sheet .num small { font-size: 16px; font-weight: 600 }
+.sheet div button, .step button { width: 56px; height: 48px; border-radius: 14px; background: var(--done); font-size: 26px; font-weight: 500 }
+.sheet .wide { width: 100%; margin-top: 14px }
+
+/* 짧은 글, 새 운동 */
+.space { flex-shrink: 0; height: 18px }
+.space.near { height: 10px }
+.field { flex-shrink: 0; display: flex; align-items: center; height: 60px; border-bottom: 2px solid var(--ink) }
+.field input { flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; background: transparent; color: inherit; caret-color: var(--blue);
+  font: 600 26px Plex, sans-serif; -webkit-user-select: text; user-select: text }
+.field.link input { font-size: 22px }
+.field input::placeholder { color: #6B7986; font-weight: 500 }
+.field button { width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-end; color: var(--muted) }
+.field:not(:focus-within) button { visibility: hidden }
+.hint { flex-shrink: 0; min-height: 22px; margin-top: 8px; font-size: 15px; line-height: 22px; color: var(--muted) }
+.hint.bad { color: var(--ink); font-weight: 700 }
+.typing-done { margin: auto 0 20px }
+.details { margin-top: -1px }
+.hint + .details { margin-top: 8px }
+.detail > span:last-of-type:not(.two) { display: flex; align-items: center; gap: 10px }
+.detail.step { min-height: 73px }
+.step .num { margin-right: 6px; font-size: 26px; font-weight: 700 }
+.step .num small { display: inline; font-size: 16px; color: inherit }
+.step button { width: 64px }
+
+/* 부위 목차 */
+.shelf { flex: 1 1 0; min-height: 0; margin-top: 14px; display: grid; grid-template-columns: 76px minmax(0, 1fr); border-top: 1px solid var(--hairline) }
+.shelf nav { display: flex; flex-direction: column; padding-top: 6px; border-right: 1px solid var(--hairline) }
+.shelf nav button { height: 52px; color: var(--muted); font-size: 18px; text-align: left }
+.shelf nav [aria-current] { color: var(--ink); font-weight: 700 }
+.shelf .scroll { padding: 6px 0 max(16px, var(--safe-bottom)) 20px; display: flex; flex-direction: column }
+.shelf:has(+ .wide) .scroll { padding-bottom: 0 }
+.shelf .scroll button { flex-shrink: 0; height: 52px; display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 500; text-align: left }
+.shelf .scroll [aria-pressed=true] { font-weight: 700 }
+.shelf .scroll svg { color: var(--blue) }
+.shelf .scroll .had { color: var(--muted); font-weight: 400 }
+.shelf small { font-size: 14px }
+.shelf .scroll .new { color: var(--blue); font-weight: 600 }
+
+/* 스위치 */
+.switch i { width: 56px; height: 34px; padding: 3px; border-radius: 17px; background: var(--line); display: flex }
+.switch i::after { content: ''; width: 28px; height: 28px; border-radius: 50%; background: #FFFFFF }
+.switch[aria-checked=true] i { background: var(--blue); justify-content: flex-end }

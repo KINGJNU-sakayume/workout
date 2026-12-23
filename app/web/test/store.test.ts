@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { AppState, RecordFile } from '../src/domain/types.ts'
 import { runView } from '../src/domain/today.ts'
+import { renameRoutine } from '../src/domain/edit.ts'
 import { completeSet, setNumbers } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
 import { Store } from '../src/store.ts'
@@ -399,4 +400,37 @@ test('러닝 했어요를 누르지 않은 날에 들어온 러닝은 차례를 
   store.importRun(real)
   assert.equal(store.records.length, 2)
   assert.equal(store.state.schedule.nextSlotId, 'slot-3')
+})
+
+test('고친 것은 바로 저장되고, 바뀐 것이 없으면 쓰지 않는다', async () => {
+  at(24, 19)
+  const phone = new FakePhone()
+  const store = await open(phone)
+  store.edit((s) => renameRoutine(s, 'routine-1', '밀기'))
+  await store.retry()
+  assert.equal(savedState(phone).routines[0].name, '밀기')
+  delete phone.files.state
+  store.edit((s) => s)
+  await store.retry()
+  assert.equal(phone.files.state, undefined)
+})
+
+test('앞날을 바꾸고 원래대로 고르면 처음 상태로 돌아간다', async () => {
+  at(24, 19)
+  const store = await open(new FakePhone())
+  store.changeDay('2026-12-25', { kind: 'rest' })
+  assert.deepEqual(store.state.schedule.overrides, { '2026-12-25': { kind: 'rest' } })
+  store.changeDay('2026-12-25', { kind: 'run' })
+  assert.deepEqual(store.state.schedule.overrides, {})
+})
+
+test('오늘 것을 마친 뒤에는 내일부터 세어 앞날을 바꾼다', async () => {
+  const { store } = await working()
+  doSet(store)
+  await finished(store)
+  // 차례는 이미 러닝으로 넘어갔다. 내일이 러닝이므로 러닝을 고르면 바꾼 것이 아니다.
+  store.changeDay('2026-12-25', { kind: 'run' })
+  assert.deepEqual(store.state.schedule.overrides, {})
+  store.changeDay('2026-12-25', { kind: 'rest' })
+  assert.deepEqual(store.state.schedule.overrides, { '2026-12-25': { kind: 'rest' } })
 })

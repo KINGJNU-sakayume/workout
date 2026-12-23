@@ -35,8 +35,10 @@ export function todayExercises(
     if (!exercise) continue
     const planned = plan?.exercises.find((e) => e.exerciseId === item.exerciseId)
     const last = lastSets(records, item.exerciseId)
-    const sets = planned?.sets ?? Array.from({ length: item.sets }, (_, i) =>
+    const numbers = planned?.sets ?? Array.from({ length: item.sets }, (_, i) =>
       last?.[Math.min(i, last.length - 1)] ?? { weight: item.weight, reps: item.reps })
+    // 무게가 있던 운동을 맨몸으로 바꿨을 수 있다.
+    const sets = exercise.load === 'bodyweight' ? numbers.map(({ reps }) => ({ weight: null, reps })) : numbers
     list.push({ exercise, sets, rest: planned?.rest ?? item.rest, rule: planned?.rule, note: planned?.note })
   }
   for (const planned of plan?.exercises ?? []) {

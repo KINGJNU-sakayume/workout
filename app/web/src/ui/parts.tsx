@@ -33,3 +33,8 @@ export const Down = () => (
 export function Notice({ must, button, onPress, children }: { must?: boolean; button: string; onPress: () => void; children: ComponentChildren }) {
   return <div role="status" class={must ? 'notice must' : 'notice'}><span>{children}</span><button onClick={onPress}>{button}</button></div>
 }
+
+/** 왼쪽 위의 돌아가기. 폼 안에서도 폼을 보내지 않는다. */
+export const Back = ({ onPress, children }: { onPress: () => void; children: ComponentChildren }) => (
+  <div class="bar"><button type="button" class="text" onClick={onPress}>{children}</button></div>
+)
