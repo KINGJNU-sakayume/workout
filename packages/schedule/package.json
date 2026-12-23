@@ -1,0 +1,8 @@
+{
+  "name": "schedule",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "exports": "./src/schedule.ts",
+  "scripts": { "test": "node --test \"test/*.test.ts\"" }
+}
