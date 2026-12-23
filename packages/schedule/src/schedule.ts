@@ -3,8 +3,8 @@
 
 export type Activity = { kind: 'routine'; routineId: string } | { kind: 'run' }
 export type DayPlan = Activity | { kind: 'rest' }
-/** 같은 것을 두 번 넣을 수 있어 자리마다 id가 있다. */
-export type Slot = { id: string; activity: Activity }
+/** 같은 것을 두 번 넣을 수 있어 자리마다 id가 있다. 휴식 자리는 하루가 지나면 마친 것이다. */
+export type Slot = { id: string; activity: DayPlan }
 /** 날짜는 모두 'YYYY-MM-DD'다. */
 export type WorkoutRecord = { id: string; date: string; activity: Activity }
 export type Schedule = {
@@ -12,6 +12,8 @@ export type Schedule = {
   slots: Slot[]
   /** 다음 차례의 자리. 순서가 비었을 때만 null이다. */
   nextSlotId: string | null
+  /** 그 차례가 시작되는 날. 마지막으로 한 날의 다음 날이다. 차례가 휴식일 때 지났는지 본다. */
+  turnFrom?: string
   /** 월요일부터 일곱 개. */
   weekly: DayPlan[]
   /** 사용자가 바꾼 날. */
@@ -26,7 +28,7 @@ function same(a: DayPlan, b: DayPlan): boolean {
   return a.kind === 'routine' && b.kind === 'routine' ? a.routineId === b.routineId : a.kind === b.kind
 }
 
-function addDays(date: string, days: number): string {
+export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
@@ -49,17 +51,41 @@ function turnIndex(schedule: Schedule): number {
   return schedule.slots.findIndex((slot) => slot.id === schedule.nextSlotId)
 }
 
+/** 그날이 되기 전에 지나간 휴식을 넘긴다. 휴식 자리 하나가 하루다. */
+export function passRests(schedule: Schedule, date: string): Schedule {
+  const { mode, slots } = schedule
+  let turn = turnIndex(schedule)
+  let since = schedule.turnFrom
+  if (mode === 'weekly' || !since) return schedule
+  while (slots[turn]?.activity.kind === 'rest' && since < date) {
+    turn = (turn + 1) % slots.length
+    since = addDays(since, 1)
+  }
+  return since === schedule.turnFrom ? schedule : { ...schedule, nextSlotId: slots[turn].id, turnFrom: since }
+}
+
+/** 무엇을 한 뒤의 차례. 순서에 없는 것과 휴식은 차례를 움직이지 않는다. */
+function afterDoing(schedule: Schedule, date: string, done: DayPlan): Schedule {
+  if (done.kind === 'rest' || !schedule.slots.some((slot) => same(slot.activity, done))) return schedule
+  const next = addDays(date, 1)
+  return {
+    ...schedule, nextSlotId: schedule.slots[slotAfter(schedule.slots, turnIndex(schedule), done)].id,
+    turnFrom: schedule.turnFrom && schedule.turnFrom > next ? schedule.turnFrom : next,
+  }
+}
+
 /**
  * `from`부터 `count`일 동안 할 것. 날마다 계획대로 마친다고 보고 계산하며, 저장하지 않는다.
  * `from`은 아직 마치지 않은 첫날이다. 오늘 것을 마쳤으면 내일을 넣는다.
  */
 export function planDays(schedule: Schedule, from: string, count: number): { date: string; plan: DayPlan }[] {
-  let turn = turnIndex(schedule)
+  let ahead = { ...schedule, turnFrom: schedule.turnFrom ?? from }
   return Array.from({ length: count }, (_, i) => {
     const date = addDays(from, i)
-    const usual = schedule.mode === 'weekly' ? schedule.weekly[weekdayFromMonday(date)] : schedule.slots[turn]?.activity
+    ahead = passRests(ahead, date) as typeof ahead
+    const usual = schedule.mode === 'weekly' ? schedule.weekly[weekdayFromMonday(date)] : ahead.slots[turnIndex(ahead)]?.activity
     const plan = schedule.overrides[date] ?? usual ?? rest
-    if (schedule.mode === 'cycle') turn = slotAfter(schedule.slots, turn, plan)
+    if (schedule.mode === 'cycle') ahead = afterDoing(ahead, date, plan) as typeof ahead
     return { date, plan }
   })
 }
@@ -82,12 +108,12 @@ export function complete(
   const counted = { ...schedule, countedRecordIds: [...schedule.countedRecordIds, record.id] }
   if (schedule.mode === 'weekly' || schedule.slots.length === 0) return counted
 
-  const turn = turnIndex(schedule)
+  const then = passRests(counted, record.date)
   // 건강 앱에서 뒤늦게 들어온 러닝은 그날의 차례였고 그 뒤로 한 것이 없을 때만 센다.
   // 날이 지나도 차례는 움직이지 않으므로, 뒤에 한 것이 없으면 지금 차례가 그날의 차례다.
   const lateRun = record.activity.kind === 'run' && record.date < now.today
-  if (lateRun && (now.laterRecordExists || !same(schedule.slots[turn].activity, record.activity))) return counted
-  return { ...counted, nextSlotId: schedule.slots[slotAfter(schedule.slots, turn, record.activity)].id }
+  if (lateRun && (now.laterRecordExists || !same(then.slots[turnIndex(then)].activity, record.activity))) return counted
+  return afterDoing(then, record.date, record.activity)
 }
 
 export function addSlot(schedule: Schedule, slot: Slot): Schedule {

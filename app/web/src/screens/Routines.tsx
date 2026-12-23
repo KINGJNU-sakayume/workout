@@ -1,6 +1,6 @@
 import { Fragment } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { addSlot, moveSlot, removeSlot, type Activity, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
+import { addSlot, moveSlot, passRests, removeSlot, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
 import {
   addExercises, addRoutine, DAYS, moveItem, orderText, removeItem, removeRoutine, renameRoutine, restoreItem, setItem, setWeekday,
 } from '../domain/edit.ts'
@@ -16,9 +16,10 @@ import { Back, Notice, useScreen } from '../ui/parts.tsx'
 import { SortList } from '../ui/SortList.tsx'
 import { ExercisePicker } from './Exercises.tsx'
 
-const RUN_ACTIVITY: Activity = { kind: 'run' }
-const REST_DAY: DayPlan = { kind: 'rest' }
-const activities = (state: AppState): Activity[] => [...state.routines.map((r): Activity => ({ kind: 'routine', routineId: r.id })), RUN_ACTIVITY]
+const RUN: DayPlan = { kind: 'run' }
+const REST: DayPlan = { kind: 'rest' }
+/** 루틴 전부, 러닝, 휴식. */
+const plans = (state: AppState): DayPlan[] => [...state.routines.map((r): DayPlan => ({ kind: 'routine', routineId: r.id })), RUN, REST]
 const ORDERS = [['cycle', '순서대로'], ['weekly', '요일마다']] as const
 
 export function Routines({ store, onOrder, onRoutine, onNew }: { store: Store; onOrder: () => void; onRoutine: (id: string) => void; onNew: () => void }) {
@@ -39,7 +40,8 @@ export function Routines({ store, onOrder, onRoutine, onNew }: { store: Store; o
 
 export function Cycle({ store, onClose }: { store: Store; onClose: () => void }) {
   useScreen('cycle')
-  const { state } = store
+  // 지나간 휴식을 넘긴 뒤에 고쳐야 차례가 휴식을 따라 움직이지 않는다.
+  const state = { ...store.state, schedule: passRests(store.state.schedule, store.today) }
   const { schedule } = state
   const change = (next: AppState['schedule']) => store.edit((s) => ({ ...s, schedule: next }))
   return (
@@ -80,7 +82,7 @@ function InOrder({ state, onChange }: { state: AppState; onChange: (next: AppSta
     {open && <div class="outside" onClick={() => setOpen(false)} />}
     <div ref={list} class={open ? 'unfold front' : 'unfold'}>
       <button class="add" aria-expanded={open} onClick={() => setOpen(!open)}>순서에 추가{open && <Fold open />}</button>
-      {open && activities(state).map((activity) => (
+      {open && plans(state).map((activity) => (
         <button key={planName(state, activity)} class="pick" onClick={() => { setOpen(false); onChange(addSlot(schedule, { id: newId(), activity })) }}>{planName(state, activity)}</button>
       ))}
     </div>
@@ -94,7 +96,7 @@ function ByDay({ state, onPick }: { state: AppState; onPick: (day: number, plan:
       <button class="weekday" aria-expanded={open === day} onClick={() => setOpen(open === day ? undefined : day)}>
         <span>{DAYS[day]}</span><b class={plan.kind === 'rest' ? 'off' : undefined}>{planName(state, plan)}</b><Fold open={open === day} />
       </button>
-      {open === day && [...activities(state), REST_DAY].filter((p) => !same(p, plan)).map((p) => (
+      {open === day && plans(state).filter((p) => !same(p, plan)).map((p) => (
         <button key={planName(state, p)} class="pick inset" onClick={() => { setOpen(undefined); onPick(day, p) }}>{planName(state, p)}</button>
       ))}
     </Fragment>)}

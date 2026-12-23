@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  addSlot, changeDay, complete, deleteRoutine, moveSlot, planDays, removeSlot,
+  addSlot, changeDay, complete, deleteRoutine, moveSlot, passRests, planDays, removeSlot,
   type Activity, type DayPlan, type Schedule,
 } from '../src/schedule.ts'
 
@@ -18,7 +18,7 @@ const label = (p: DayPlan) => p.kind === 'routine' ? names[p.routineId] : p.kind
 const day = (n: number) => `2026-12-${n}`
 const plans = (s: Schedule, from: number, count: number) => planDays(s, day(from), count).map((d) => label(d.plan))
 
-function cycle(activities: Activity[], next = 0): Schedule {
+function cycle(activities: DayPlan[], next = 0): Schedule {
   const slots = activities.map((activity, i) => ({ id: `slot${i}`, activity }))
   return { mode: 'cycle', slots, nextSlotId: `slot${next}`, weekly: Array(7).fill(rest), overrides: {}, countedRecordIds: [] }
 }
@@ -219,4 +219,62 @@ test('다섯 루틴도 데이터만 바꿔 한 바퀴 돈다', () => {
   s = deleteRoutine(deleteRoutine(s, 'r1'), 'r2')
   s = moveSlot(s, 'slot1', 5)
   assert.deepEqual(plans({ ...s, nextSlotId: 'c' }, 24, 7), ['가슴', '등', '어깨', '하체', '팔', '러닝', '가슴'])
+})
+
+// 순서에 넣은 휴식. 하루가 지나면 마친 것으로 보고 다음 자리로 간다.
+
+const withRest = () => cycle([upper, rest, lower])
+
+test('순서의 휴식은 앞의 것을 마친 다음 날이고, 그다음 날은 이어서 한다', () => {
+  assert.deepEqual(plans(withRest(), 24, 5), ['상체', '휴식', '하체', '상체', '휴식'])
+  const s = finish(withRest(), 'x', 24, upper)
+  assert.deepEqual(plans(s, 25, 3), ['휴식', '하체', '상체'])
+  assert.deepEqual(plans(s, 26, 2), ['하체', '상체'])
+})
+
+test('며칠 뒤에 열어도 휴식은 하루만 지난 것으로 보고, 못 한 운동은 남는다', () => {
+  assert.deepEqual(plans(finish(withRest(), 'x', 20, upper), 27, 2), ['하체', '상체'])
+})
+
+test('휴식을 두 번 이어 넣으면 이틀 쉰다', () => {
+  const s = finish(cycle([upper, rest, rest, lower]), 'x', 24, upper)
+  assert.deepEqual(plans(s, 25, 3), ['휴식', '휴식', '하체'])
+  assert.deepEqual(plans(s, 26, 2), ['휴식', '하체'])
+  assert.deepEqual(plans(s, 27, 1), ['하체'])
+})
+
+test('쉬는 차례에 운동하면 거기서부터 이어간다', () => {
+  const s = finish(finish(withRest(), 'x', 24, upper), 'y', 25, lower)
+  assert.deepEqual(plans(s, 26, 3), ['상체', '휴식', '하체'])
+})
+
+test('쉬는 차례에 순서에 없는 것을 해도 하루가 지나면 다음으로 간다', () => {
+  const other: Activity = { kind: 'routine', routineId: 'c' }
+  const s = finish(finish(cycle([upper, rest, rest, lower]), 'x', 24, upper), 'y', 26, other)
+  assert.deepEqual(plans(s, 27, 2), ['하체', '상체'])
+})
+
+test('날짜에 끼운 휴식은 순서의 휴식을 쓰지 않는다', () => {
+  const s = changeDay(withRest(), day(24), day(24), rest)
+  assert.deepEqual(plans(s, 24, 4), ['휴식', '상체', '휴식', '하체'])
+})
+
+test('쉬는 차례의 날을 운동으로 바꾸면 휴식을 건너뛴다', () => {
+  const s = changeDay(withRest(), day(24), day(25), lower)
+  assert.deepEqual(plans(s, 24, 4), ['상체', '하체', '상체', '휴식'])
+})
+
+test('뒤늦게 들어온 러닝은 휴식이 지난 뒤의 차례였어도 센다', () => {
+  const s = finish(cycle([upper, rest, run, lower]), 'x', 22, upper)
+  const late = complete(s, { id: 'y', date: day(24), activity: run }, { today: day(26), laterRecordExists: false })
+  assert.deepEqual(plans(late, 26, 2), ['하체', '상체'])
+})
+
+test('지나간 휴식을 옮겨도 차례는 남은 것에 있다', () => {
+  const s = passRests(finish(withRest(), 'x', 24, upper), day(26))
+  assert.deepEqual(plans(moveSlot(s, 'slot1', 2), 26, 3), ['하체', '휴식', '상체'])
+})
+
+test('휴식만 남아도 멈추지 않는다', () => {
+  assert.deepEqual(plans(cycle([rest]), 24, 2), ['휴식', '휴식'])
 })

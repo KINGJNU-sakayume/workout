@@ -41,7 +41,7 @@ export function ExercisePicker({ store, have, onAdd, onCancel }: { store: Store;
   return (
     <div class="screen">
       <div class="body">
-        <Head back="취소" onBack={onCancel} title="운동 추가" />
+        <Head onCancel={onCancel} title="운동 추가" />
         <Shelf state={state} part={part} onPart={(p) => { setPart(p); setMade(undefined) }} made={made} onNew={() => setMaking(true)}>
           {(e) => {
             if (have.includes(e.id)) return <button key={e.id} class="had" disabled><span>{e.name}</span><small>있음</small></button>
@@ -70,7 +70,8 @@ export function Exercises({ store, onClose }: { store: Store; onClose: () => voi
   return (
     <div class="screen">
       <div class="body">
-        <Head back="설정" onBack={onClose} title="운동 목록" />
+        <Back onPress={onClose}>설정</Back>
+        <Title>운동 목록</Title>
         <Shelf state={state} part={part} onPart={(p) => { setPart(p); setMade(undefined) }} made={made} onNew={() => setMaking(true)}>
           {(e) => <button key={e.id} onClick={() => setOpened(e.id)}><span>{e.name}</span></button>}
         </Shelf>
@@ -130,7 +131,7 @@ function ExerciseNew({ store, part, onMade, onCancel }: { store: Store; part: st
         store.edit((s) => putExercise(s, made))
         onMade(made)
       }}>
-        <Head back="취소" onBack={onCancel} title="새 운동" />
+        <Head onCancel={onCancel} title="새 운동" />
         <div class="space near" />
         <Field label="운동 이름" placeholder="이름" value={draft.name} onInput={(name) => change({ name })} focus={!visited.current} onFocus={setTyping} />
         {message && <Hint message={message} />}

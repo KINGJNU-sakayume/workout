@@ -1,5 +1,5 @@
 // 화면이 보는 데이터와 폰에 쓰는 순서. 화면은 바로 바뀌고, 저장은 될 때까지 다시 한다.
-import { changeDay, complete, type DayPlan } from '../../../packages/schedule/src/schedule.ts'
+import { addDays, changeDay, complete, type DayPlan } from '../../../packages/schedule/src/schedule.ts'
 import { isCompleted, type AppState, type RecordFile } from './domain/types.ts'
 import { openFrom } from './domain/calendar.ts'
 import { activityOf } from './domain/today.ts'
@@ -60,14 +60,23 @@ export class Store {
     // 루틴 파일을 잃으면 지난번에 열었을 때의 것으로 돌린다.
     const state = (files.state ?? files[LAST_STATE] ?? seed) as AppState
     const store = new Store(native, now, state, records, (files.active as Active) ?? null)
-    if (files.state) store.put(LAST_STATE, state)
-    else store.put('state', state)
+    store.fillTurnFrom()
+    if (files.state) store.put(LAST_STATE, store.state)
+    if (!files.state || store.state !== state) store.put('state', store.state)
     store.countMissed()
     // 끝내는 도중에 꺼졌으면 남은 일을 마저 한다.
     const finished = store.active && records.find((r) => r.id === store.active!.id)
     if (finished) store.settle(finished, store.active!.planId)
     void store.flush()
     return store
+  }
+
+  /** 순서에 휴식을 넣을 수 있기 전의 파일에는 차례가 시작된 날이 없다. */
+  private fillTurnFrom(): void {
+    const { schedule } = this.state
+    if (schedule.turnFrom) return
+    const last = this.records.filter(isCompleted).map((r) => r.date).sort().at(-1)
+    this.state = { ...this.state, schedule: { ...schedule, turnFrom: last ? addDays(last, 1) : this.today } }
   }
 
   get today(): string {
@@ -170,7 +179,7 @@ export class Store {
     const at = this.now().toISOString()
     const record: RecordFile = {
       id: newId(), kind: 'run', date, startedAt: at, endedAt: at, gym: '', exercises: [], memos: [],
-      turnBefore: this.state.schedule.nextSlotId,
+      turnBefore: this.state.schedule.nextSlotId, turnFromBefore: this.state.schedule.turnFrom,
     }
     this.records = [...this.records, record]
     this.put(`records/${record.id}`, record)
@@ -193,7 +202,7 @@ export class Store {
     const { schedule } = this.state
     const slot = schedule.slots.find((s) => s.id === run.turnBefore)
     this.state = { ...this.state, schedule: {
-      ...schedule, nextSlotId: slot?.id ?? schedule.nextSlotId,
+      ...schedule, ...(slot && { nextSlotId: slot.id, turnFrom: run.turnFromBefore ?? schedule.turnFrom }),
       countedRecordIds: schedule.countedRecordIds.filter((id) => id !== run.id),
     } }
     this.records = this.records.filter((r) => r !== run)

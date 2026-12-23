@@ -40,6 +40,7 @@ export type RecordFile = {
   memos: Memo[]
   /** `러닝 했어요`로 적은 기록에만 있다. 누르기 전의 다음 차례이고, 취소하면 여기로 돌아간다. */
   turnBefore?: string | null
+  turnFromBefore?: string
   /** 건강 앱에서 가져온 러닝. */
   imported?: true
   /** 이미 넣은 워치의 체크. */

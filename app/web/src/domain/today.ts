@@ -1,4 +1,4 @@
-import { planDays, type Activity, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
+import { passRests, planDays, type Activity, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
 import { isCompleted, type AppState, type RecordFile } from './types.ts'
 
 export const RUN = '러닝'
@@ -31,13 +31,13 @@ export function todayView(state: AppState, records: RecordFile[], today: string)
 
 /** 차례의 것을 지금 차례부터 한 번씩. */
 function upcoming(state: AppState, today: string): Activity[] {
-  const { mode, slots, nextSlotId, weekly } = state.schedule
+  const { mode, slots, nextSlotId, weekly } = passRests(state.schedule, today)
   if (mode === 'weekly') {
     const tomorrow = new Date(`${today}T00:00:00Z`).getUTCDay() // 월요일부터 세면 내일의 자리다
     return unique([...weekly.slice(tomorrow), ...weekly.slice(0, tomorrow)].filter((p) => p.kind !== 'rest'))
   }
   const turn = Math.max(0, slots.findIndex((s) => s.id === nextSlotId))
-  return [...slots.slice(turn), ...slots.slice(0, turn)].map((s) => s.activity)
+  return [...slots.slice(turn), ...slots.slice(0, turn)].map((s) => s.activity).filter((p) => p.kind !== 'rest')
 }
 
 /** 오늘 대신 고를 수 있는 것. 지금 것 다음 차례부터이고 휴식은 맨 끝이다. */

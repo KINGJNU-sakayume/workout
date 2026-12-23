@@ -1,15 +1,15 @@
 // 루틴과 설정에서 한 단계 들어간 화면이 함께 쓰는 것.
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { Back } from './parts.tsx'
+import { Cancel } from './parts.tsx'
 
 export const Title = ({ children, action, onAction }: { children: ComponentChildren; action?: string; onAction?: () => void }) => (
   <div class="heading"><h1>{children}</h1>{action && <button class="text" onClick={onAction}>{action}</button>}</div>
 )
 
-/** 왼쪽 위의 돌아가기와 제목. */
-export const Head = ({ back, onBack, title }: { back: string; onBack: () => void; title: string }) => <>
-  <Back onPress={onBack}>{back}</Back>
+/** 왼쪽 위의 취소와 제목. */
+export const Head = ({ onCancel, title }: { onCancel: () => void; title: string }) => <>
+  <Cancel onPress={onCancel} />
   <Title>{title}</Title>
 </>
 
@@ -63,7 +63,7 @@ export function TextPage({ title, value, note, button = '완료', link, check, o
   return (
     <div class="screen">
       <form class="body" noValidate onSubmit={(e) => { e.preventDefault(); if (ok) onDone(text) }}>
-        <Head back="취소" onBack={onCancel} title={title} />
+        <Head onCancel={onCancel} title={title} />
         <div class="space" />
         <Field label={title} value={text} onInput={setText} link={link} />
         <Hint message={message}>{note}</Hint>

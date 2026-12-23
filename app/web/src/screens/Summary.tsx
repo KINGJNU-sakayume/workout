@@ -34,7 +34,7 @@ export function Summary({ record, past, native, onClose }: { record: RecordFile;
           {record.memos.length > 0 && <h2>클로드가 볼 메모 {record.memos.length}개</h2>}
           {record.memos.map((m) => <p key={m.id}><b>{m.name}</b>{m.text}</p>)}
         </div>
-        <button class="second" onClick={onClose}>완료</button>
+        <button class="second" data-back={past ? '' : undefined} onClick={onClose}>완료</button>
       </div>
     </div>
   )

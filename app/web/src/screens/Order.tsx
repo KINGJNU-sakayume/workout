@@ -15,7 +15,7 @@ export function Order({ a, now, confirming, onSelect, onConfirm, onEnd, onClose 
   return (
     <div class="screen order">
       <div class="body">
-        <div class="bar"><button class="text" onClick={onClose}>닫기</button><RestPill a={a} now={time} /></div>
+        <div class="bar"><button class="text" data-back onClick={onClose}>닫기</button><RestPill a={a} now={time} /></div>
         <h1>오늘 {a.routineName}</h1>
         <div class="rows scroll">
           {a.exercises.map((e, i) => <Row key={e.exercise.id} e={e} current={i === a.current} onPress={() => onSelect(i)} />)}

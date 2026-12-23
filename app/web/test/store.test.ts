@@ -459,3 +459,48 @@ test('쉬기로 한 날에 러닝이 들어오면 러닝을 한 날이 된다', 
     assert.equal(s.state.schedule.nextSlotId, 'slot-3')
   }
 })
+
+// 순서에 넣은 휴식
+
+const restOrder = (phone: FakePhone, change: (s: AppState['schedule']) => AppState['schedule']) => {
+  const s = savedState(phone)
+  phone.files.state = JSON.stringify({ ...s, schedule: change({ ...s.schedule, slots: [
+    { id: 'a', activity: { kind: 'run' } }, { id: 'b', activity: { kind: 'rest' } }, { id: 'c', activity: { kind: 'routine', routineId: 'routine-1' } },
+  ], nextSlotId: 'a' }) })
+}
+const todayKind = (store: Store) => todayView(store.state, store.records, store.today).plan.kind
+
+test('차례가 시작된 날이 없는 예전 파일은 마지막 기록의 다음 날로 채운다', async () => {
+  at(24, 19)
+  const phone = new FakePhone()
+  const first = await open(phone)
+  first.markRunDone()
+  await first.retry()
+  restOrder(phone, ({ turnFrom: _, ...s }) => ({ ...s, nextSlotId: 'b' }))
+  at(25, 9)
+  const store = await open(phone)
+  assert.equal(store.state.schedule.turnFrom, '2026-12-25')
+  assert.equal(todayKind(store), 'rest')
+  await store.retry()
+  assert.equal(savedState(phone).schedule.turnFrom, '2026-12-25')
+  at(26, 9)
+  assert.equal(todayKind(store), 'routine')
+})
+
+test('쉬고 난 뒤 러닝을 취소해도 지나간 휴식이 돌아오지 않는다', async () => {
+  at(22, 19)
+  const phone = new FakePhone()
+  await (await open(phone)).retry()
+  restOrder(phone, (s) => ({ ...s, nextSlotId: 'b', turnFrom: '2026-12-23' }))
+  at(24, 19)
+  const store = await open(phone)
+  assert.equal(todayKind(store), 'routine')
+  const before = structuredClone(store.state.schedule)
+  store.changeToday({ kind: 'run' })
+  store.markRunDone()
+  store.cancelRun()
+  assert.equal(store.state.schedule.nextSlotId, before.nextSlotId)
+  assert.equal(store.state.schedule.turnFrom, before.turnFrom)
+  store.changeToday({ kind: 'routine', routineId: 'routine-1' })
+  assert.equal(todayKind(store), 'routine')
+})

@@ -33,7 +33,7 @@ export function Memo({ store, watch, now, index, draft, onDraft, onClose }: Prop
   return (
     <div class="screen memo">
       <div class="body">
-        <div class="bar"><button class="text" onClick={onClose}>닫기</button><RestPill a={a} now={time} /></div>
+        <div class="bar"><button class="text" data-back onClick={onClose}>닫기</button><RestPill a={a} now={time} /></div>
         <h1>{exercise.name} 메모</h1>
         <div class="small">{last && `${done.length}세트를 마치고, ${numbersText(last, exercise.load)}`}</div>
         <textarea aria-label="메모" ref={field} value={draft} onInput={(e) => { onDraft(e.currentTarget.value); setFailed(false) }} />

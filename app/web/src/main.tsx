@@ -2,6 +2,7 @@ import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { AppState, RecordFile } from './domain/types.ts'
 import { presses } from './ui/press.ts'
+import { listenForSwipe } from './ui/swipe.ts'
 import type { Native, WatchNative } from './native.ts'
 import { Calendar, type CalendarView } from './screens/Calendar.tsx'
 import { Exercises } from './screens/Exercises.tsx'
@@ -79,6 +80,7 @@ export async function mount(native: Native & WatchNative, now: () => Date, seed:
     if (!store) await new Promise((resolve) => setTimeout(resolve, 1000))
   }
   document.addEventListener('click', block, true)
+  listenForSwipe()
   const watch = new WatchLink(store, native, now)
   render(<App store={store} watch={watch} native={native} now={now} {...options} />, document.getElementById('app')!)
   return store

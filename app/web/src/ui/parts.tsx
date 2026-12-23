@@ -35,7 +35,17 @@ export function Notice({ must, button, onPress, children }: { must?: boolean; bu
   return <div role="status" class={must ? 'notice must' : button ? 'notice' : 'notice know'}><span>{children}</span>{button && <button onClick={onPress}>{button}</button>}</div>
 }
 
-/** 왼쪽 위의 돌아가기. 폼 안에서도 폼을 보내지 않는다. */
+/** 왼쪽 위의 돌아가기. 화살표 옆에 도착하는 곳의 이름을 쓴다. */
 export const Back = ({ onPress, children }: { onPress: () => void; children: ComponentChildren }) => (
-  <div class="bar"><button type="button" class="text" onClick={onPress}>{children}</button></div>
+  <div class="bar">
+    <button type="button" class="text back" data-back onClick={onPress}>
+      <svg width="10" height="17" viewBox="0 0 10 17" aria-hidden="true"><path d="M8.5 1.5L1.5 8.5l7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <span>{children}</span>
+    </button>
+  </div>
+)
+
+/** 고친 것을 버리고 돌아간다. 폼 안에서도 폼을 보내지 않는다. */
+export const Cancel = ({ onPress }: { onPress: () => void }) => (
+  <div class="bar"><button type="button" class="text" data-back onClick={onPress}>취소</button></div>
 )

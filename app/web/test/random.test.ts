@@ -126,6 +126,7 @@ async function play(n: number): Promise<void> {
         (s) => ({ ...s, schedule: { ...s.schedule, mode: pick(['cycle', 'weekly']) } }),
         (s) => setWeekday(s, Math.floor(random() * 7), pick(dayChoices(s))),
         (s) => ({ ...s, schedule: addSlot(s.schedule, { id, activity: { kind: 'run' } }) }),
+        (s) => ({ ...s, schedule: addSlot(s.schedule, { id, activity: { kind: 'rest' } }) }),
         ...(schedule.slots.length ? [
           (s: AppState) => ({ ...s, schedule: removeSlot(s.schedule, pick(schedule.slots).id) }),
           (s: AppState) => ({ ...s, schedule: moveSlot(s.schedule, pick(schedule.slots).id, 0) }),
