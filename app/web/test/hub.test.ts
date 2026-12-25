@@ -120,6 +120,17 @@ test('승인된 계획은 폰에 저장된 뒤에만 받았다고 알린다', as
   assert.equal(fake.doc!.routines[0].items[0].sets[0].weight, 77, '바뀐 루틴을 다시 보낸다')
 })
 
+test('승인된 러닝 목표도 폰에 저장된 뒤에 받았다고 알리고, 지금 목표를 다시 보낸다', async () => {
+  const { fake, store, hub } = await open()
+  const payload = { sections: [{ name: '걷기', seconds: 300, speed: 5 }, { name: '달리기', seconds: 1200, speed: 8 }], note: '조금 늘렸어요.' }
+  fake.approved = [{ key: 'claude:mcp-run', approved_at: '2026-12-24T09:00:00Z', final_candidate: null, candidate: { candidate_type: 'run_plan', payload } } as never]
+  await hub.sync()
+  assert.deepEqual(fake.posts.map((p) => p.body), [{ key: 'claude:mcp-run', entity_type: 'run_plan', entity_id: 'lh-mcp-run' }])
+  assert.match(fake.posts[0].saved!, /lh-mcp-run/)
+  assert.equal(store.state.runPlans!.length, 1)
+  assert.deepEqual(fake.doc!.run, { goal: payload })
+})
+
 test('운동 중에 온 계획은 하던 운동을 바꾸지 않고, 끝낸 뒤에도 남아 다음에 쓴다', async () => {
   const { fake, store, hub } = await open()
   store.startWorkout(routine.id)

@@ -1,5 +1,5 @@
 // Life Hub와 주고받는 순서. 무엇이 실패해도 운동과 저장은 막지 않는다.
-import { applyPlans, readApproved } from './domain/hubPlan.ts'
+import { applyPlans, readApproved, RUN_PLAN } from './domain/hubPlan.ts'
 import { hubSummary, recentRecords } from './domain/hubSummary.ts'
 import type { HubNative, HubReply, HubSent } from './native.ts'
 import type { Store } from './store.ts'
@@ -111,7 +111,7 @@ export class HubLink {
     this.changed()
   }
 
-  /** 승인된 계획을 루틴에 넣는다. 폰에 저장된 뒤에만 받았다고 알린다. */
+  /** 승인된 계획을 루틴이나 러닝 목표에 넣는다. 폰에 저장된 뒤에만 받았다고 알린다. */
   private async receive(): Promise<void> {
     const body = this.expect(await this.native.hubRequest('GET', '/candidates?status=approved'), 200)
     const approved = readApproved(body)
@@ -124,7 +124,7 @@ export class HubLink {
     })
     if (!await this.store.stateSaved()) throw new Error('루틴을 폰에 저장하지 못함')
     for (const { key, planId, result } of results) {
-      if (result === 'applied') this.expect(await this.native.hubRequest('POST', '/receipts', { key, entity_type: 'workout_plan', entity_id: planId }), 200)
+      if (result === 'applied') this.expect(await this.native.hubRequest('POST', '/receipts', { key, entity_type: approved.find((one) => one.key === key)?.type === RUN_PLAN ? RUN_PLAN : 'workout_plan', entity_id: planId }), 200)
       if (result === 'gone') this.expect(await this.native.hubRequest('POST', '/rejections', { key }), 200)
     }
   }

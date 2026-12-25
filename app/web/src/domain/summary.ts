@@ -1,4 +1,4 @@
-import { cardioText } from './cardio.ts'
+import { cardioText, minuteParts } from './cardio.ts'
 import type { DoneExercise, RecordFile } from './types.ts'
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
@@ -20,7 +20,7 @@ export type ShareRow = { name: string; lines: { main: string; side: string }[] }
 export const shareRows = (r: RecordFile): ShareRow[] => r.exercises.map((e) => ({ name: e.name, lines: linesOf(e) }))
 
 function linesOf({ load, sets }: DoneExercise): ShareRow['lines'] {
-  if (load === 'cardio') return sets.map((s) => ({ main: cardioText(s, ['minutes']), side: cardioText(s, ['incline', 'speed', 'distance']) }))
+  if (load === 'cardio') return sets.flatMap(minuteParts).map((s) => ({ main: cardioText(s, ['minutes']), side: cardioText(s, ['incline', 'speed', 'distance']) }))
   const label = (s: DoneExercise['sets'][number]) =>
     load === 'time' ? `${s.reps}초 ` : s.weight === null ? '' : `${s.weight}kg ${load === 'assist' ? '도움 ' : ''}`
   const groups: { label: string; reps: number[] }[] = []

@@ -18,7 +18,7 @@ const native: Native & WatchNative & HubNative = {
   async remove(name) { await ask('remove', { name }) },
   async setAside(name) { await ask('setAside', { name }) },
   async askForAlarm() { await ask('askForAlarm') },
-  async setAlarm(kind, endsAt, body) { await ask('alarm', { kind, endsAt, body }) },
+  async setAlarm(kind, endsAt, body, then = []) { await ask('alarm', { kind, endsAt, body, then }) },
   /** Swift의 빈 값은 undefined로 온다. */
   async renewal(on) { return (await ask('renewal', { on }) as number | undefined) ?? null },
   async share(png) { await ask('share', { png }) },

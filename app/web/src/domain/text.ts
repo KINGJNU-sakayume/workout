@@ -18,6 +18,9 @@ export function numbersText(n: SetNumbers, load: Load): string {
   return (n.weight === null ? '' : `${n.weight}kg `) + `${n.reps}${unitOf(load)}`
 }
 
+/** 다음 걷기 5.0km/h, 5분 */
+export const nextSection = (s: SetNumbers) => ['다음', s.name, cardioText(s)].filter(Boolean).join(' ')
+
 /** 쉬는 시간이 끝나면 할 것. 두고 간 운동으로 돌아갈 때는 몇 세트부터인지 알려 준다. */
 export function nextText(a: Active): string {
   const e = a.exercises[a.current]
@@ -30,7 +33,8 @@ export function nextText(a: Active): string {
 /** 지난번 40kg 10, 10, 9회. 무게가 바뀐 곳에서만 무게를 다시 쓴다. */
 export function lastText(sets: SetNumbers[] | undefined, load: Load): string {
   if (!sets) return '처음 하는 운동'
-  if (load === 'cardio') return `지난번 ${cardioText(sets[0])}`
+  // 구간이 여럿이면 모두 더한 시간만 쓴다.
+  if (load === 'cardio') return `지난번 ${sets.length > 1 ? `${Math.round(sets.reduce((sum, s) => sum + s.reps, 0) / 60)}분` : cardioText(sets[0])}`
   const parts = sets.map((s, i) => (s.weight !== null && s.weight !== sets[i - 1]?.weight ? `${s.weight}kg ${s.reps}` : `${s.reps}`))
   return `지난번 ${parts.join(', ')}${unitOf(load)}`
 }

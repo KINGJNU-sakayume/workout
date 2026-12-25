@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>러닝과 유산소 기록</title>
+<link rel="stylesheet" href="added-5.css">
+<script src="added-5.js"></script>
+</head>
+<body>
+<script>
+const bars = [['3.0', '12/2'], ['3.2', '12/5'], ['3.1', '12/9'], ['3.3', '12/12'], ['3.2', '12/16'], ['3.4', '12/19'], ['3.5', '12/23']]
+const chart = `<div style="margin-top:34px;padding-top:20px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;font-size:18px;font-weight:600">최근 거리<span class="num" style="font-size:19px">이번 달 7번, 22.7 km</span></div><div class="chart">${bars.map(([k]) => `<div class="num">${k}<i style="height:${k * 52}px"></i></div>`).join('')}</div><div class="dates num">${bars.map((b) => `<span>${b[1]}</span>`).join('')}</div>`
+const week = (from, names, t) => `<div class="wk">${names.map((n, i) => `<div class="${from + i === t ? 't' : ''}"><b class="num">${from + i}</b>${n.split(' ').map((x) => `<div class="${from + i < t && x !== '휴식' ? 'd' : from + i === t ? 'p' : ''}">${x}</div>`).join('')}</div>`).join('')}</div>`
+const cal = `<div style="display:flex;justify-content:space-between;align-items:center;font-size:34px;line-height:48px;font-weight:700;margin:0 -12px">12월<span class="num" style="font-size:28px;letter-spacing:28px">‹›</span></div><div style="display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:13px;line-height:28px;color:var(--muted);margin:0 -12px">${[...'일월화수목금토'].map((d) => `<span>${d}</span>`).join('')}</div>`
+  + week(6, ['휴식', '러닝', '하체', '상체', '휴식', '러닝', '하체'], 24) + week(13, ['유산소', '유산소 상체', '러닝', '유산소 하체', '휴식', '유산소', '유산소 상체'], 24) + week(20, ['휴식', '유산소 하체', '상체', '러닝', '하체', '상체', '러닝'], 24)
+const rec = (title, stats, rows) => `<div style="font-size:30px;line-height:38px;font-weight:700;letter-spacing:-.02em;margin-top:18px">${title}</div><div style="font-size:16px;line-height:25px;color:var(--muted);margin:4px 0 16px">${stats}</div>${rows.map(([a, b]) => `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:12px 0;border-top:1px solid var(--hair);font-size:17px;font-weight:600">${a}<span class="num" style="font-size:19px;text-align:right">${b}</span></div>`).join('')}`
+const hist = `<div class="phone"><div class="body"><div class="link" style="font-weight:600">‹&nbsp; 달력</div>${rec('12월 14일 유산소', '4.7km, 60분', [['인클라인 걷기', '6%, 4.5km/h, 40분<br>6%, 5.0km/h, 20분']])}<div style="height:18px"></div>${rec('12월 14일 상체', '52분, 15세트, 3,240kg', [['체스트프레스', '35×10, 35×10, 35×9'], ['랫풀다운', '30×12, 30×12, 30×12'], ['인클라인 걷기', '6%, 4.5km/h, 20분']])}<div class="big" style="margin-top:auto;height:60px;border-radius:18px;font-size:19px">요약 이미지 만들기</div></div></div>`
+show($('러닝을 마친 뒤', today('러닝', `<div style="margin-top:24px;font-size:15px;line-height:22px;font-weight:700">${check()}오늘 러닝</div>${three([['3.5', 'km', '거리'], ['30', '분', '시간'], ['8:34', '', '1km마다']])}${chart}${solo()}`))
+  + $('달력, 따로 한 유산소', tabbed(1, cal)) + $('그날 기록, 도중에 속도를 바꿨을 때', hist))
+</script>
+</body>
+</html>

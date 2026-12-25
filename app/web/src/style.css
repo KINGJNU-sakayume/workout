@@ -86,6 +86,26 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .dates { flex-shrink: 0; display: grid; grid-template-columns: repeat(7, 1fr); margin: 6px 0 14px }
 .dates span { text-align: center; font-size: 14px; line-height: 22px; color: var(--muted) }
 .no-run { flex: 1 1 0; display: flex; align-items: center; justify-content: center; font-size: 17px; color: var(--muted) }
+.said { flex-shrink: 0; padding: 14px 0; border-top: 1px solid var(--hairline); font-size: 16px; line-height: 25px }
+.said b { font-weight: 700 }
+.last-run { flex-shrink: 0; margin-top: auto; height: 61px; border-top: 1px solid var(--hairline); display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 600 }
+.last-run .num { font-size: 21px }
+.lasts.old { grid-template-columns: repeat(2, auto); justify-content: start; column-gap: 72px }
+/* 따로 하는 유산소 */
+.solo { flex-shrink: 0; margin-top: auto; padding: 14px 0; border-top: 1px solid var(--hairline); display: flex; justify-content: space-between; font-size: 18px; line-height: 26px; font-weight: 600 }
+.solo button { display: block; text-align: left; white-space: nowrap }
+.solo .what > span { display: flex; align-items: center }
+.solo .what svg { flex-shrink: 0 }
+.solo .what .small { font-weight: 400 }
+.solo .what svg:first-child { margin-right: 6px }
+.solo .what svg:last-child { margin-left: 7px }
+.solo [aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+.solo .what ~ button { height: 44px; color: #6B7986 }
+.solo .what + button { margin-top: 6px }
+.solo .go { height: 48px; padding-left: 24px; color: var(--link); font-weight: 700 }
+.solo + .primary { margin-top: 0 }
+.next:has(~ .solo) { margin-top: 34px; padding-top: 0 }
+.picking > .headline, .picking > .content > :not(.solo) { opacity: 0.3; pointer-events: none }
 .none { flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; text-align: center; font-size: 40px; line-height: 56px }
 .none h1 { font-size: 40px; line-height: 56px; letter-spacing: -0.03em }
 .none .primary { margin-top: 28px; line-height: normal }
@@ -185,6 +205,11 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .going .then { margin-top: 6px; min-height: 26px; text-align: center; font-size: 18px; line-height: 26px; font-weight: 600 }
 .going .controls button { background: rgba(255, 255, 255, 0.18) }
 .going .controls .skip { background: #FFFFFF; color: var(--blue-deep) }
+/* 유산소: 멈춤과 계속 */
+.going .left.paused { opacity: 0.55 }
+.going .four { grid-template-columns: 1fr 1fr 1fr 1.35fr }
+.going .held { grid-template-columns: 1fr 2fr }
+.going .four button, .going .held button { border-radius: 18px; font-size: 18px; font-weight: 700 }
 /* 키패드 */
 .outside { position: absolute; inset: 0 }
 .panel.pad { height: 128px; padding: 0 24px; flex-direction: row; align-items: center }
@@ -286,7 +311,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .records > div { padding: 12px 0; border-top: 1px solid var(--hairline) }
 .records > div > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 17px }
 .records b { font-weight: 600 }
-.records .num { font-size: 19px; font-weight: 600; text-align: right }
+.records .num { font-size: 19px; font-weight: 600; text-align: right; white-space: pre-line }
 .records p { margin: 8px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--done); font-size: 15px; line-height: 23px; white-space: pre-wrap }
 .history .wide { margin-top: auto }
 
@@ -332,6 +357,7 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .handle { width: 40px; height: 56px; display: flex; align-items: center; justify-content: flex-end; touch-action: none }
 .spoken, .spoken button { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; clip-path: inset(50%) }
 .routine > .notice { margin-top: 0 }
+.routine > .notice:last-child { margin-bottom: max(28px, var(--safe-bottom)) }
 .routine-actions { flex-shrink: 0; display: flex; justify-content: space-between; margin: 8px 0 max(28px, var(--safe-bottom)) }
 .routine-actions button { height: 48px; color: var(--muted); font-size: 16px; font-weight: 600 }
 .panel.confirm { height: 320px }
@@ -344,6 +370,9 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 .sheet .num small { font-size: 16px; font-weight: 600 }
 .sheet div button, .step button { width: 56px; height: 48px; border-radius: 14px; background: var(--done); font-size: 26px; font-weight: 500 }
 .sheet .wide { width: 100%; margin-top: 14px }
+.sheet .modes { height: 58px; margin: 0 }
+.sheet .unset { display: block; width: 100%; height: 44px; margin-top: 4px; color: var(--muted); font-size: 16px; font-weight: 600 }
+.lines .total { margin: -8px 0 14px; color: var(--muted); font-size: 15px; line-height: 22px }
 
 /* 짧은 글, 새 운동 */
 .space { flex-shrink: 0; height: 18px }

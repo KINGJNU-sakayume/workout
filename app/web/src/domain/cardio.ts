@@ -6,10 +6,16 @@ export const CARDIO_PART = '유산소'
 export const RUN_EXERCISE = 'indoor-run'
 export const CARDIO: Exercise[] = [
   { id: 'cycle', name: '사이클', part: CARDIO_PART, load: 'cardio', step: 0, fields: ['distance'], start: { reps: 300 } },
-  { id: 'incline-walk', name: '인클라인 걷기', part: CARDIO_PART, load: 'cardio', step: 0, fields: ['incline', 'speed'], start: { reps: 1200, incline: 10, speed: 5 } },
-  { id: 'indoor-walk', name: '실내 걷기', part: CARDIO_PART, load: 'cardio', step: 0, fields: ['speed'], start: { reps: 1800, speed: 5 } },
+  { id: 'incline-walk', name: '인클라인 걷기', part: CARDIO_PART, load: 'cardio', step: 0, fields: ['incline', 'speed'], start: { reps: 1200, incline: 4, speed: 3 } },
+  { id: 'indoor-walk', name: '실내 걷기', part: CARDIO_PART, load: 'cardio', step: 0, fields: ['speed'], start: { reps: 1800, speed: 3 } },
   { id: RUN_EXERCISE, name: '실내 달리기', part: CARDIO_PART, load: 'cardio', step: 0, fields: ['speed'], start: { reps: 1800, speed: 8 } },
 ]
+
+/** 워치가 재는 운동의 종류. */
+export type Measure = 'strength' | 'run' | 'walk' | 'cycle'
+export const measureOf = (exerciseId: string): Measure => (exerciseId === RUN_EXERCISE ? 'run' : exerciseId === 'cycle' ? 'cycle' : 'walk')
+/** 따로 하는 유산소로 처음에 권하는 것. */
+export const SOLO_EXERCISE = 'incline-walk'
 
 /** 화면에서 맞추는 값 하나. 시간은 분이다. */
 export type Dial = CardioField | 'minutes'
@@ -34,10 +40,11 @@ export const dialValue = (n: SetNumbers, dial: Dial): number | null => (dial ===
 export const withDial = (n: SetNumbers, dial: Dial, value: number): SetNumbers =>
   dial === 'minutes' ? { ...n, reps: wholeMinutes(value * 60) } : { ...n, [dial]: fit(dial, value) }
 
-/** −와 +. 비어 있으면 그 운동의 처음 값에서 시작한다. */
+/** −와 +. 비어 있으면 그 운동의 처음 값에서 시작한다. 저장된 목록에는 예전 처음 값이 남아 있어 여기의 값을 먼저 쓴다. */
 export function stepDial(e: Exercise, n: SetNumbers, dial: Dial, by: 1 | -1): SetNumbers {
   const value = dialValue(n, dial)
-  const first = dial === 'incline' || dial === 'speed' ? e.start?.[dial] : undefined
+  const start = CARDIO.find((c) => c.id === e.id)?.start ?? e.start
+  const first = dial === 'incline' || dial === 'speed' ? start?.[dial] : undefined
   return withDial(n, dial, value === null && first !== undefined ? first : (value ?? 0) + by * DIALS[dial].step)
 }
 
@@ -56,8 +63,38 @@ export function cardioText(n: SetNumbers, dials: Dial[] = ['incline', 'speed', '
   return dials.filter((d) => dialValue(n, d) !== null).map((d) => dialText(d, dialValue(n, d)) + DIALS[d].unit).join(', ')
 }
 
+/** 도중에 경사나 속도를 바꿨으면 바꾼 곳에서 나눈다. 시간을 분으로 맞추며 짧아졌으면 뒤에서 자른다. */
+export function partsOf({ legs, ...last }: SetNumbers): SetNumbers[] {
+  if (!legs?.length) return [last]
+  let left = last.reps
+  const parts: SetNumbers[] = []
+  for (const { seconds, ...numbers } of legs) {
+    const reps = Math.min(seconds, left)
+    if (reps > 0) parts.push({ weight: null, reps, ...numbers, ...(last.name && { name: last.name }) })
+    left -= reps
+  }
+  return left > 0 ? [...parts, { ...last, reps: left }] : parts
+}
+
+/** 나눈 것을 분으로 쓸 수 있게 맞춘다. 모두 더하면 전체 시간과 같다. */
+export function minuteParts(n: SetNumbers): SetNumbers[] {
+  let end = 0
+  let told = 0
+  const parts = partsOf(n).flatMap((part) => {
+    end += part.reps
+    const reps = Math.round(end / 60) * 60 - told
+    told += reps
+    return reps > 0 ? [{ ...part, reps }] : []
+  })
+  return parts.length ? parts : partsOf(n)
+}
+
 /** 적은 거리, 없으면 속도 × 시간. */
-export const kilometers = (n: SetNumbers): number | null => n.distance ?? (n.speed ? (n.speed * n.reps) / 3600 : null)
+export function kilometers(n: SetNumbers): number | null {
+  if (n.distance != null) return n.distance
+  const parts = partsOf(n).filter((p) => p.speed)
+  return parts.length ? parts.reduce((sum, p) => sum + p.speed! * p.reps, 0) / 3600 : null
+}
 
 /** 이미 쓰던 앱에도 네 운동을 넣는다. 이름을 바꾼 것은 그대로 둔다. */
 export function withCardio<T extends { exercises: Exercise[] }>(state: T): T {

@@ -140,16 +140,17 @@ function Dials({ exercise, numbers, dials, onNumbers, onOpen }: {
   )
 }
 
-/** 유산소를 시작하기 전. 하는 중에 고칠 때(`editing`)는 시간이 없고, 마친 것을 다시 열면 `확인`으로 돌아간다. */
-export function CardioPanel({ e, editing, blocked, onNumbers, onOpen, onStart, onClose }: {
-  e: ActiveExercise; editing?: boolean; blocked: boolean
+/** 유산소를 시작하기 전. 하는 중에 고칠 때(`editing`)와 마친 것을 다시 열면 `확인`으로 돌아간다. */
+export function CardioPanel({ e, index, editing, blocked, onNumbers, onOpen, onStart, onClose }: {
+  e: ActiveExercise; /** 고치는 구간. 하나뿐이면 0이다. */ index: number; editing?: boolean; blocked: boolean
   onNumbers: (n: SetNumbers) => void; onOpen: (kind: Dial) => void; onStart: () => void; onClose: () => void
 }) {
-  const [set] = e.sets
+  const set = e.sets[index]
   const missing = missingField(e, set)
   return (
     <div class="panel work">
-      <Dials exercise={e.exercise} numbers={set} dials={editing ? beforeFields(e.exercise) : beforeDials(e.exercise)} onNumbers={onNumbers} onOpen={onOpen} />
+      {e.sets.length > 1 && <div class="head"><span>{index + 1}구간{set.name && ` ${set.name}`}</span><span>모두 {Math.round(e.sets.reduce((sum, s) => sum + s.reps, 0) / 60)}분</span></div>}
+      <Dials exercise={e.exercise} numbers={set} dials={beforeDials(e.exercise)} onNumbers={onNumbers} onOpen={onOpen} />
       {editing || set.done ? <button class="primary" onClick={onClose}>확인</button>
         : missing ? <button class="primary" onClick={() => onOpen(missing)}>{DIALS[missing].name} 정하기</button>
           : <button class="primary" disabled={blocked} onClick={onStart}>시작</button>}
@@ -157,8 +158,8 @@ export function CardioPanel({ e, editing, blocked, onNumbers, onOpen, onStart, o
   )
 }
 
-export function GoingPanel({ e, timer, now, onEdit, onChange, onFinish, onBegin, onCancel }: {
-  e: ActiveExercise; timer: Timer; now: number; onEdit: () => void; onChange: (seconds: number) => void; onFinish: () => void; onBegin: () => void; onCancel: () => void
+export function GoingPanel({ e, index, timer, now, onEdit, onChange, onFinish, onBegin, onCancel, onPause, onResume }: {
+  e: ActiveExercise; index: number; timer: Timer; now: number; onEdit: () => void; onChange: (seconds: number) => void; onFinish: () => void; onBegin: () => void; onCancel: () => void; onPause: () => void; onResume: () => void
 }) {
   // 유산소의 3초. `취소` 말고 어디를 눌러도 바로 시작한다.
   if (now < timer.startedAt) {
@@ -173,22 +174,39 @@ export function GoingPanel({ e, timer, now, onEdit, onChange, onFinish, onBegin,
       </div>
     )
   }
-  const left = Math.max(0, timer.endsAt - now)
+  const paused = timer.pausedAt !== undefined
+  const cardio = e.exercise.load === 'cardio'
+  const left = Math.max(0, timer.endsAt - (timer.pausedAt ?? now))
   const fields = beforeFields(e.exercise)
+  const set = e.sets[index]
+  const following = cardio ? e.sets[index + 1] : undefined
+  const values = (s: SetNumbers) => fields.map((f) => dialText(f, dialValue(s, f)) + DIALS[f].unit).join(', ')
+  const about = paused && set.name ? `${set.name} ${values(set)}` : [
+    ...fields.map((f) => `${DIALS[f].name} ${dialText(f, dialValue(set, f))}${DIALS[f].unit}`),
+    ...(following && !paused ? [['다음', following.name, values(following)].filter(Boolean).join(' ')] : []),
+  ].join(', ')
   const [step, unit] = e.exercise.load === 'time' ? [10, '10초'] : [60, '1분']
   return (
     <div class="panel work going">
       <div class="spent" style={{ width: `${100 - Math.min(100, (left / (timer.endsAt - timer.startedAt)) * 100)}%` }} />
-      <div class="head"><span>남은 시간</span>{fields.length > 0 && <button onClick={onEdit}>고치기</button>}</div>
+      <div class="head"><span>{paused ? '멈춤' : set.name ? `${set.name}, 남은 시간` : '남은 시간'}</span>{fields.length > 0 && <button onClick={onEdit}>고치기</button>}</div>
       <div>
-        <div class="left num time">{leftClock(Math.ceil(left / 1000))}</div>
-        {e.exercise.load === 'cardio' && <div class="then">{fields.map((f) => `${DIALS[f].name} ${dialText(f, dialValue(e.sets[0], f))}${DIALS[f].unit}`).join(', ')}</div>}
+        <div class={`left num time ${paused ? 'paused' : ''}`}>{leftClock(Math.ceil(left / 1000))}</div>
+        {cardio && <div class="then">{about}</div>}
       </div>
-      <div class="controls">
-        <button onClick={() => onChange(-step)}>−{unit}</button>
-        <button onClick={() => onChange(step)}>+{unit}</button>
-        <button class="skip" onClick={onFinish}>마치기</button>
-      </div>
+      {paused ? (
+        <div class="controls held">
+          <button onClick={onFinish}>마치기</button>
+          <button class="skip" onClick={onResume}>계속</button>
+        </div>
+      ) : (
+        <div class={`controls ${cardio ? 'four' : ''}`}>
+          <button onClick={() => onChange(-step)}>−{unit}</button>
+          <button onClick={() => onChange(step)}>+{unit}</button>
+          {cardio && <button onClick={onPause}>멈춤</button>}
+          <button class="skip" onClick={onFinish}>마치기</button>
+        </div>
+      )}
     </div>
   )
 }

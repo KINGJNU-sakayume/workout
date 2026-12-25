@@ -3,6 +3,7 @@ import os
 import UIKit
 import WatchConnectivity
 import WebKit
+import WorkoutCore
 
 /// 웹과 워치 사이에서 글을 나른다. 운동 규칙과 저장은 웹이 맡는다.
 /// 받은 체크를 잃어도 된다. 폰이 파일에 썼다고 답할 때까지 워치가 다시 보낸다.
@@ -18,6 +19,8 @@ final class PhoneLink: NSObject {
     private var recording = false
     private var interrupted = false
     private var reachable = false
+    /// 워치가 배경에 있어 기록을 바꾸지 못하고 기다리는 종류.
+    private var called: Measure?
     private var settling: Task<Void, Never>?
     /// 화면이 열리기 전에 온 것 중 마지막. 늘 보내지 못한 전체가 들어 있다.
     private var waiting: String?
@@ -44,16 +47,12 @@ final class PhoneLink: NSObject {
         sendLatest()
     }
 
-    /// 러닝 날은 실내 달리기로, 나머지는 근력운동으로 잰다.
-    func startWatch(running: Bool) {
+    func startWatch(_ measure: Measure) {
         guard WCSession.isSupported(), WCSession.default.isPaired else { return }
-        let configuration = HKWorkoutConfiguration()
-        configuration.activityType = running ? .running : .traditionalStrengthTraining
-        configuration.locationType = .indoor
         Task {
             // 실패해도 폰만으로 운동할 수 있다. 워치 앱을 직접 열어도 이어진다.
             try? await health.requestAuthorization(toShare: [HKQuantityType.workoutType()], read: [HKQuantityType.workoutType()])
-            try? await health.startWatchApp(toHandle: configuration)
+            try? await health.startWatchApp(toHandle: measure.configuration())
         }
     }
 
@@ -98,6 +97,9 @@ final class PhoneLink: NSObject {
         recording = status.recording
         interrupted = status.interrupted
         report()
+        // 워치 앱을 부르면 배경에서도 새 기록을 시작할 수 있다.
+        if let waiting = status.waiting, waiting != called { startWatch(waiting) }
+        called = status.waiting
     }
 
     /// 화면을 켜는 순간 잠깐 끊긴 것으로 나올 때가 있어 조금 기다려 다시 본다.
@@ -141,10 +143,12 @@ final class PhoneLink: NSObject {
 struct WatchReport: Sendable {
     let recording: Bool
     let interrupted: Bool
+    let waiting: Measure?
 
     init(_ message: [String: Any]) {
         recording = message["recording"] as? Bool ?? false
         interrupted = message["interrupted"] as? Bool ?? false
+        waiting = (message["waiting"] as? String).flatMap(Measure.init)
     }
 }
 

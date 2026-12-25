@@ -112,7 +112,7 @@ public struct WatchBox: Sendable {
     }
 
     public mutating func extendTimer(by seconds: Double, now: Date) throws {
-        guard let timer = workout?.timer, timer.end > now else { return }
+        guard let timer = workout?.timer, timer.pausedAt == nil, timer.end > now else { return }
         try add(.timer, now) {
             $0.setId = timer.setId
             $0.endsAt = min(timer.startedAt + 99 * 60_000, timer.endsAt + seconds * 1000)
@@ -138,10 +138,35 @@ public struct WatchBox: Sendable {
         }
     }
 
-    /// 지금까지 한 시간만큼 마친 것으로 적는다. 끝나는 시각이 지났으면 그때 끝난 것이다.
+    /// 유산소만 멈춘다. 세는 동안은 취소하면 된다.
+    public mutating func pauseTimer(now: Date) throws {
+        guard let timer = workout?.timer, timer.pausedAt == nil, workout?.going?.exercise.load == .cardio, timer.start <= now, now < timer.end else { return }
+        try add(.pause, now) { $0.setId = timer.setId }
+    }
+
+    public mutating func resumeTimer(now: Date) throws {
+        guard let timer = workout?.timer, timer.pausedAt != nil else { return }
+        try add(.resume, now) { $0.setId = timer.setId }
+    }
+
+    /// 시간이 다 된 것을 적는다. 오래 멈춰 있었으면 지나간 구간을 모두 적는다.
+    public mutating func settleTimer(now: Date) throws {
+        while let timer = workout?.timer, timer.isOver(now) {
+            try endTimer(now: now)
+            if workout?.timer == timer { return }
+        }
+    }
+
+    /// 지금까지 한 시간만큼 적고 마친다. 구간이 남았어도 러닝 전체를 마친다.
     public mutating func finishTimer(now: Date) throws {
+        try settleTimer(now: now)
+        try endTimer(now: now)
+    }
+
+    /// 재고 있는 세트 하나를 끝낸다. 끝나는 시각이 지났거나 멈춰 있으면 그때 끝난 것이다.
+    private mutating func endTimer(now: Date) throws {
         guard let timer = workout?.timer, let at = workout?.going else { return }
-        let end = min(now, timer.end)
+        let end = timer.reached(now)
         let hold = at.exercise.load == .time
         guard end > timer.start else { return }
         try add(.complete, end) {
@@ -150,6 +175,7 @@ public struct WatchBox: Sendable {
             $0.reps = hold ? wholeSeconds(seconds) : wholeMinutes(seconds)
             $0.incline = at.set.incline
             $0.speed = at.set.speed
+            $0.section = at.set.name
             $0.exerciseId = at.exercise.id
             $0.name = at.exercise.name
             $0.load = at.exercise.load

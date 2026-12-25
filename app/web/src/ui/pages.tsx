@@ -27,6 +27,23 @@ export function Line({ name, small, tall, onPress }: { name: string; small?: str
   return <button class={tall ? 'line-row tall' : 'line-row'} onClick={onPress}><span><b>{name}</b>{small && <small>{small}</small>}</span><Next /></button>
 }
 
+/** 아래에서 올라와 숫자를 고치는 판. */
+export const Sheet = ({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) => <>
+  <div class="outside" onClick={onClose} />
+  <div class="sheet" role="dialog" aria-label={title}><h2>{title}</h2>{children}</div>
+</>
+/** 판의 한 줄. 이름, 숫자, −와 +. */
+export const StepRow = ({ name, value, unit, onStep }: { name: string; value: number | string | null; unit: string; onStep: (by: 1 | -1) => void }) => (
+  <div>
+    <b>{name}</b>
+    <span>
+      <span class="num">{value ?? '–'}<small> {unit}</small></span>
+      <button aria-label={`${name} 줄이기`} onClick={() => onStep(-1)}>−</button>
+      <button aria-label={`${name} 늘리기`} onClick={() => onStep(1)}>+</button>
+    </span>
+  </div>
+)
+
 /** 글을 쓰는 한 줄. 열리면 커서가 글 끝에 있다. */
 export function Field({ label, value, onInput, link, placeholder, focus = true, onFocus }: {
   label: string; value: string; onInput: (text: string) => void; link?: boolean; placeholder?: string; focus?: boolean; onFocus?: (on: boolean) => void

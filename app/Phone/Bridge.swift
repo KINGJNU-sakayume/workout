@@ -63,7 +63,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
             alarm.askPermission()
         case "alarm":
             guard let kind = (body["kind"] as? String).flatMap(RestAlarm.Kind.init) else { throw BadMessage() }
-            alarm.set(kind, endsAt: (body["endsAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }, body: body["body"] as? String ?? "")
+            let all = [body] + (body["then"] as? [[String: Any]] ?? [])
+            alarm.set(kind, all.compactMap { one in
+                (one["endsAt"] as? Double).map { .init(date: Date(timeIntervalSince1970: $0 / 1000), body: one["body"] as? String ?? "") }
+            })
         case "renewal":
             return RenewalAlarm.set(on: body["on"] as? Bool ?? true).map { $0.timeIntervalSince1970 * 1000 }
         case "share":
@@ -72,7 +75,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
         case "watchReady":
             PhoneLink.shared.connect(view)
         case "startWatch":
-            PhoneLink.shared.startWatch(running: body["kind"] as? String == "run")
+            PhoneLink.shared.startWatch((body["kind"] as? String).flatMap(Measure.init) ?? .strength)
         case "sendWatch":
             guard let text = body["text"] as? String else { throw BadMessage() }
             PhoneLink.shared.send(text)

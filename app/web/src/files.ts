@@ -13,12 +13,14 @@ export function isState(v: unknown): v is AppState {
   const { mode, slots, weekly, overrides, countedRecordIds } = v.schedule
   return isList(v.exercises, hasId) && isList(v.routines, (r) => hasId(r) && isList(r.items, (i) => typeof i.exerciseId === 'string'))
     && isList(v.plans, (p) => hasId(p) && isList(p.exercises, (e) => Array.isArray(e.sets))) && Array.isArray(v.usedPlanIds)
+    && (v.runPlans === undefined || isList(v.runPlans, (p) => hasId(p) && Array.isArray(p.sets)))
+    && (v.runSections === undefined || isList(v.runSections, (s) => hasId(s) && typeof s.reps === 'number')) && (v.soloNumbers === undefined || isObject(v.soloNumbers))
     && (mode === 'cycle' || mode === 'weekly') && isList(slots, (s) => hasId(s) && isObject(s.activity)) && isList(weekly, (p) => typeof p.kind === 'string')
     && isObject(overrides) && Array.isArray(countedRecordIds)
 }
 
 export function isRecord(v: unknown): v is RecordFile {
-  return isObject(v) && hasId(v) && (v.kind === 'run' || v.kind === 'routine') && isDate(v.date) && isDate(v.startedAt) && isDate(v.endedAt)
+  return isObject(v) && hasId(v) && (v.kind === 'run' || v.kind === 'routine' || v.kind === 'cardio') && isDate(v.date) && isDate(v.startedAt) && isDate(v.endedAt)
     && isList(v.exercises, (e) => isList(e.sets, () => true)) && isList(v.memos, hasId)
 }
 

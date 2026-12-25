@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>구간 러닝</title>
+<link rel="stylesheet" href="added-5.css">
+<script src="added-5.js"></script>
+</head>
+<body>
+<script>
+const last = '<div class="line" style="margin-top:auto">지난번 러닝<span class="num">12월 8일, 35분</span></div>'
+const goal = `<div class="small" style="margin-top:24px">오늘 목표</div>${three([['3.5', 'km', '거리'], ['30', '분', '시간'], ['8:34', '', '1km마다']])}${list([['걷기', '5.0km/h, 5분'], ['달리기', '8.0km/h, 20분'], ['걷기', '5.0km/h, 5분']])}<div class="said" style="margin-top:0;padding-top:14px;border-top:1px solid var(--hair)"><b>클로드</b> 지난번보다 달리는 시간을 5분 늘렸어요.</div>${last}${solo().replace('margin-top:auto', '')}${start}`
+const edit = `<div class="panel"><div class="ph"><span>2구간 달리기</span><span style="font-weight:500">모두 30분</span></div><div class="dials"><div>속도<div style="margin-top:10px"><span class="num">8.0</span> km/h</div><div class="steps"><span>−</span><span>+</span></div></div><div>시간<div style="margin-top:10px"><span class="num">20</span> 분</div><div class="steps"><span>−</span><span>+</span></div></div></div><div class="big white">시작</div></div>`
+const going = `<div class="panel"><div class="spent" style="width:38%"></div><div class="ph"><span>달리기, 남은 시간</span><span>고치기</span></div><div><div class="left num">12:22</div><div class="then">속도 8.0km/h, 다음 걷기 5.0km/h</div></div><div class="ctl" style="grid-template-columns:1fr 1fr 1fr 1.35fr"><div>−1분</div><div>+1분</div><div>멈춤</div><div class="w">마치기</div></div></div>`
+const paused = `<div class="panel"><div class="spent" style="width:38%"></div><div class="ph"><span>멈춤</span><span>고치기</span></div><div><div class="left num" style="opacity:.55">12:22</div><div class="then">달리기 8.0km/h</div></div><div class="ctl" style="grid-template-columns:1fr 2fr"><div>마치기</div><div class="w">계속</div></div></div>`
+const mid = (s) => row('done', '5.0', 5, '완료') + row('now', '8.0', 20, s) + row('', '5.0', 5, '예정')
+show($('목표가 있는 러닝 날', today('러닝', goal))
+  + $('시작 전, 줄을 눌러 구간 고치기', running('0:12', row('', '5.0', 5, '예정') + row('now', '8.0', 20, '고치는 중') + row('', '5.0', 5, '예정') + '<div class="more"><span style="font-size:26px">+</span>한 구간 더</div>', edit))
+  + $('하는 중', running('12:38', mid('하는 중'), going))
+  + $('멈춘 상태', running('14:05', mid('멈춤'), paused)))
+</script>
+</body>
+</html>
