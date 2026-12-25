@@ -1,5 +1,5 @@
 // 원진이 카드에서 승인한 계획을 루틴에 넣는 규칙. 형식은 docs/superpowers/specs/2026-12-23-life-hub-design.md에 있다.
-import { cardioNumbers } from './cardio.ts'
+import { cardioNumbers, wholeMinutes } from './cardio.ts'
 import type { AppState, Exercise, Load, Plan, PlanExercise, RoutineItem, Rule, SetNumbers } from './types.ts'
 import { weightless } from './types.ts'
 
@@ -10,8 +10,10 @@ type HubExercise = {
 }
 type HubPayload = { routine_id: string; routine_name: string; before: HubExercise[]; exercises: HubExercise[] }
 /** 아직 모양을 확인하지 않은 승인된 제안. */
-export type Approved = { key: string; approvedAt: string; payload: unknown }
-/** applied: 루틴에 있다(이미 있던 것도). gone: 루틴이 지워졌다. invalid: 쓸 수 없는 모양이다. */
+export type Approved = { key: string; /** 없으면 루틴의 계획이다. */ type?: string; approvedAt: string; payload: unknown }
+type HubSection = { name: string; seconds: number; speed: number; incline?: number }
+type HubRun = { sections: HubSection[]; note?: string }
+/** applied: 루틴이나 러닝 목표에 있다(이미 있던 것도). gone: 루틴이 지워졌다. invalid: 쓸 수 없는 모양이다. */
 export type Applied = { key: string; planId: string; result: 'applied' | 'gone' | 'invalid' }
 
 type Loose = Record<string, unknown>
@@ -33,16 +35,21 @@ function isPayload(v: unknown): v is HubPayload {
   if (!Array.isArray(v.exercises) || v.exercises.length === 0 || !v.exercises.every(isExercise)) return false
   return new Set(v.exercises.map((e: HubExercise) => e.exercise_id)).size === v.exercises.length
 }
+const isSection = (v: unknown) => isObject(v) && isText(v.name) && Number.isInteger(v.seconds) && isNumber(v.seconds, 60) && isNumber(v.speed, 0.1) && (missing(v.incline) || isNumber(v.incline, 0))
+const isRun = (v: unknown): v is HubRun => isObject(v) && Array.isArray(v.sections) && v.sections.length > 0 && v.sections.every(isSection) && (missing(v.note) || typeof v.note === 'string')
 
 /** 카드에서 고쳤으면 고친 것을 쓴다. */
 export function readApproved(body: unknown): Approved[] {
   if (!isObject(body) || !Array.isArray(body.candidates)) return []
   return body.candidates.filter(isObject).map((c) => {
     const chosen = c.final_candidate ?? c.candidate
-    return { key: String(c.key), approvedAt: String(c.approved_at), payload: isObject(chosen) ? chosen.payload : null }
+    const { candidate } = c
+    return { key: String(c.key), ...(isObject(candidate) && isText(candidate.candidate_type) && { type: candidate.candidate_type }), approvedAt: String(c.approved_at), payload: isObject(chosen) ? chosen.payload : null }
   })
 }
 
+/** Life Hub의 제안 종류. 없던 때의 것은 모두 `workout_plan`이다. */
+export const RUN_PLAN = 'run_plan'
 const planId = (key: string) => `lh-${key.slice(key.indexOf(':') + 1).replace(/[^A-Za-z0-9_-]/g, '-')}`
 const plain = (name: string) => name.normalize('NFC').replace(/\s+/g, '').toLowerCase()
 
@@ -54,7 +61,14 @@ export function applyPlans(state: AppState, approved: Approved[]): { state: AppS
   for (const one of [...approved].sort((a, b) => Date.parse(a.approvedAt) - Date.parse(b.approvedAt))) {
     const id = planId(one.key)
     const answer = (result: Applied['result']) => { results.push({ key: one.key, planId: id, result }) }
-    if (state.plans.some((p) => p.id === id)) { answer('applied'); continue }
+    if (one.type !== undefined && one.type !== RUN_PLAN && one.type !== 'workout_plan') { answer('invalid'); continue }
+    if (state.plans.some((p) => p.id === id) || state.runPlans?.some((p) => p.id === id)) { answer('applied'); continue }
+    if (one.type === RUN_PLAN) {
+      const next = applyRun(state, one, id)
+      if (next) state = next
+      answer(next ? 'applied' : 'invalid')
+      continue
+    }
     if (!isPayload(one.payload) || Number.isNaN(Date.parse(one.approvedAt))) { answer('invalid'); continue }
     if (!state.routines.some((r) => r.id === (one.payload as HubPayload).routine_id)) { answer('gone'); continue }
     const next = apply(state, one.payload, id, one.approvedAt, removed)
@@ -62,6 +76,12 @@ export function applyPlans(state: AppState, approved: Approved[]): { state: AppS
     answer(next ? 'applied' : 'invalid')
   }
   return { state, results }
+}
+
+function applyRun(state: AppState, { payload, approvedAt }: Approved, id: string): AppState | undefined {
+  if (!isRun(payload) || Number.isNaN(Date.parse(approvedAt))) return
+  const sets = payload.sections.map(({ name, seconds, speed, incline }): SetNumbers => ({ name: name.trim(), weight: null, reps: wholeMinutes(seconds), speed, ...(incline != null && { incline }) }))
+  return { ...state, runPlans: [...state.runPlans ?? [], { id, approvedAt, sets, ...(payload.note?.trim() && { note: payload.note.trim() }) }] }
 }
 
 function apply(state: AppState, payload: HubPayload, id: string, approvedAt: string, removed: Set<string>): AppState | undefined {

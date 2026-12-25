@@ -1,7 +1,8 @@
 import { planDays, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
+import { CARDIO_PART } from './cardio.ts'
 import { hasDetail } from './history.ts'
 import { RUN, todayView, unique } from './today.ts'
-import { isCompleted, type AppState, type RecordFile } from './types.ts'
+import { isCompleted, takesTurn, type AppState, type RecordFile } from './types.ts'
 
 export type Day = {
   date: string
@@ -32,7 +33,7 @@ export function shiftMonth(month: string, by: number): string {
 export function openFrom(state: AppState, records: RecordFile[], today: string): string {
   const { plan, done } = todayView(state, records, today)
   // 마치고 휴식을 골랐으면 오늘 더 할 것은 없다.
-  const resting = plan.kind === 'rest' && records.some((r) => r.date === today && isCompleted(r))
+  const resting = plan.kind === 'rest' && records.some((r) => r.date === today && takesTurn(r))
   return done || resting ? addDays(today, 1) : today
 }
 
@@ -44,7 +45,7 @@ export function monthDays(state: AppState, records: RecordFile[], today: string,
   const plans = new Map(planDays(state.schedule, from, count).map(({ date, plan }) => [date, plan]))
   const day = (date: string): Day => {
     const own = records.filter((r) => r.date === date).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
-    const done = [...new Set(own.filter(isCompleted).map((r) => (r.kind === 'run' ? RUN : r.routineName ?? '')))]
+    const done = [...new Set(own.filter(isCompleted).map((r) => (r.kind === 'run' ? RUN : r.kind === 'cardio' ? CARDIO_PART : r.routineName ?? '')))]
     const plan = plans.get(date)
     const opens = plan ? 'choices' as const : own.some(hasDetail) ? 'records' as const : undefined
     return { date, when: date === today ? 'today' : date < today ? 'past' : 'ahead', done,

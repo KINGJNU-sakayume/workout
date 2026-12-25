@@ -19,8 +19,8 @@ function withItems(state: AppState, routineId: string, change: (items: RoutineIt
 
 /** 지난번에 한 숫자, 없으면 10회 3세트. 무게는 첫 세트에서 정한다. */
 function newItem(state: AppState, records: RecordFile[], exerciseId: string): RoutineItem {
-  const last = lastSets(records, exerciseId)
   const exercise = state.exercises.find((e) => e.id === exerciseId)
+  const last = lastSets(records, exerciseId, exercise?.load === 'cardio' ? 'routine' : undefined)
   if (exercise?.load === 'cardio') return { exerciseId, sets: 1, rest: 0, ...cardioNumbers(exercise, last?.[0]) }
   return { exerciseId, sets: last?.length ?? 3, reps: last?.[0].reps ?? 10, weight: last?.[0].weight ?? null, rest: 90 }
 }

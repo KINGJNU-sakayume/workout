@@ -39,10 +39,6 @@ test('네 운동을 한 번만 더하고, 이름을 바꾼 것은 그대로 둔�
 })
 
 test('−와 +는 정한 크기만큼 바꾸고 범위를 넘지 않는다', () => {
-  const empty: SetNumbers = { weight: null, reps: 1200, incline: null, speed: null }
-  assert.equal(stepDial(incline, empty, 'incline', -1).incline, 10)
-  assert.equal(stepDial(incline, empty, 'speed', 1).speed, 5)
-  assert.equal(stepDial(run, empty, 'speed', 1).speed, 8)
   const set: SetNumbers = { weight: null, reps: 60, incline: 0, speed: 5.2 }
   assert.deepEqual([stepDial(incline, set, 'incline', -1).incline, stepDial(incline, set, 'incline', 1).incline], [0, 0.5])
   assert.equal(stepDial(incline, set, 'speed', 1).speed, 5.3)
@@ -115,7 +111,7 @@ test('1분씩 바꾸면 끝나는 시각과 적힌 시간이 함께 바뀐다', 
   a = startTimer(a, set(a, 0).id, T - READY)
   const more = changeTimer(a, 60, T + MIN)
   assert.deepEqual([more.timer!.endsAt, set(more, 0).reps, more.timer!.startedAt], [T + 6 * MIN, 360, T])
-  assert.equal(changeTimer(a, -60, T + 4.5 * MIN).timer!.endsAt, T + 4.5 * MIN)
+  assert.equal(changeTimer(a, -60, T + 4.5 * MIN), a)
   assert.equal(changeTimer(a, 6000, T + MIN).timer!.endsAt, T + 99 * MIN)
   assert.equal(changeTimer(a, 60, T + 5 * MIN), a)
 })
@@ -165,7 +161,7 @@ test('하는 중에 끝내면 한 시간과 경사, 속도를 기록에 남긴�
 test('러닝 날은 실내 달리기 하나이고, 루틴 없이 러닝으로 적는다', () => {
   const first = startRun(state, [], now, id, '러닝')!
   assert.deepEqual([first.kind, first.exercises.length, set(first, 0).reps, set(first, 0).speed], ['run', 1, 1800, null])
-  let a = startRun(state, [recordWith(run.id, { weight: null, reps: 1920, speed: 9.4 })], now, id, '러닝')!
+  let a = startRun(state, [{ ...recordWith(run.id, { weight: null, reps: 1920, speed: 9.4 }), kind: 'run' }], now, id, '러닝')!
   a = finishTimer(startTimer(a, set(a, 0).id, T - READY), T + 32 * MIN)
   const record = finish(a, new Date(T + 33 * MIN))!
   assert.deepEqual([record.kind, record.routineId, record.exercises[0].sets[0].speed], ['run', undefined, 9.4])
@@ -187,4 +183,16 @@ test('세는 동안 누르면 그때부터 정한 시간만큼 한다. 시작한
   assert.deepEqual([now.timer, set(now, 2).reps], [{ setId: set(a, 2).id, startedAt: T + 1200, endsAt: T + 1200 + 20 * MIN }, 1200])
   assert.equal(beginNow(now, T + 1300), now)
   assert.equal(beginNow(a, T), a)
+})
+
+test('빈 값에서 처음 뜨는 숫자: 경사 4%, 걷기 3.0km/h, 달리기 8.0km/h', () => {
+  const empty: SetNumbers = { weight: null, reps: 1200, incline: null, speed: null }
+  const first = (id: string, dial: 'incline' | 'speed', by: 1 | -1 = 1) => dialValue(stepDial(CARDIO.find((c) => c.id === id)!, empty, dial, by), dial)
+  assert.deepEqual([first('incline-walk', 'incline'), first('incline-walk', 'incline', -1), first('incline-walk', 'speed'), first('indoor-walk', 'speed'), first('indoor-run', 'speed')], [4, 4, 3, 3, 8])
+})
+
+test('예전 처음 값이 저장된 운동도 새 값에서 시작한다', () => {
+  const saved = { ...CARDIO.find((c) => c.id === 'incline-walk')!, start: { reps: 1200, incline: 10, speed: 5 } }
+  const empty: SetNumbers = { weight: null, reps: 1200, incline: null, speed: null }
+  assert.deepEqual([stepDial(saved, empty, 'incline', 1).incline, stepDial(saved, empty, 'speed', 1).speed], [4, 3])
 })

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>워치: 구간 러닝과 멈춤</title>
+<link rel="stylesheet" href="added-5.css">
+<script src="added-5.js"></script>
+</head>
+<body>
+<script>
+const time = (n, s, t, w, b, o = 1) => watch(`<div><div class="nm">${n}</div><div class="sb">${s}</div></div><div style="opacity:${o}"><div class="tm">${t}</div><div class="track"><i style="width:${w}%"></i></div></div><div class="btns">${b}</div>`)
+show($('하는 중', time('달리기', '8.0km/h', '12:22', 62, '<div>+1분</div><div class="b">멈춤</div>'))
+  + $('멈춘 상태', time('달리기', '멈춤', '12:22', 62, '<div>마치기</div><div class="b">계속</div>', .55))
+  + $('구간이 바뀔 때, 진동하고 5초 뒤 닫힘', watch(`<div class="nm" style="font-size:28px;line-height:38px;margin-top:8px">다음 걷기</div><div><span class="num" style="font-size:84px;line-height:84px;font-weight:700">5.0</span><div style="font-size:20px;line-height:28px;font-weight:700">km/h, 5분</div></div><div class="btns"><div class="w">확인</div></div>`, '#2A6496'))
+  + $('저절로 이어 재지 못했을 때', watch(`<div style="margin-top:8px"><div style="font-size:27px;line-height:36px;font-weight:700">걷기를<br>재지 못했어요</div><div style="margin-top:8px;font-size:17px;line-height:25px;font-weight:500">운동 기록은 그대로예요</div></div><div class="btns"><div class="w" style="height:64px;border-radius:32px;font-size:22px">이어서 재기</div></div>`)))
+</script>
+</body>
+</html>

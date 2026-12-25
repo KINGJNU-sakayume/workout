@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Life Hub: 러닝 목표 카드</title>
+<link rel="stylesheet" href="added-5.css">
+<script src="added-5.js"></script>
+</head>
+<body>
+<script>
+const r = (a, b, was) => `<div style="padding:10px 0;border-top:1px solid #E6E6E6"><div style="display:flex;justify-content:space-between;font-size:15px;font-weight:600;color:${was ? '#141414' : '#666'}"><span>${a}</span><span>${b}</span></div>${was ? `<div style="text-align:right;font-size:13px;color:#666;margin-top:2px">지난번 ${was}</div>` : ''}</div>`
+const btn = (t, s) => `<div style="height:44px;padding:0 19px;border-radius:10px;font-size:15px;font-weight:600;display:flex;align-items:center;${s}">${t}</div>`
+show(`<div style="width:398px;background:#fff;border:1px solid #E0E0E0;border-radius:18px;padding:16px 18px;font-family:-apple-system,'Apple SD Gothic Neo',sans-serif;color:#141414"><div style="display:flex;justify-content:space-between;align-items:center;font-size:13px"><span><b style="font-weight:600">러닝 목표</b> · workout</span><span style="background:#F0F0EE;border-radius:12px;padding:4px 10px;font-size:12px;font-weight:600">● 검토 대기</span></div><div style="font-size:22px;font-weight:700;margin:14px 0 2px">러닝</div><div style="font-size:15px;color:#444;margin-bottom:14px">30분, 3.5 km</div>${r('걷기', '5.0 km/h, 5분')}${r('달리기', '8.0 km/h, 20분', '8.0 km/h, 15분')}${r('걷기', '5.0 km/h, 5분')}<div style="border-top:1px solid #E6E6E6;padding:10px 0;font-size:13px">지난번보다 달리는 시간을 5분 늘렸어요.</div><div style="border-top:1px solid #E6E6E6;padding-top:10px;display:flex;align-items:center;gap:8px"><u style="font-size:14px;color:#666;margin-right:auto">거절</u>${btn('수정', 'border:1px solid #CCC')}${btn('승인', 'background:#2447D8;color:#fff')}</div></div>`)
+</script>
+</body>
+</html>

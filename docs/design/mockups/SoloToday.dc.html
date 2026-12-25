@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>따로 하는 유산소: 오늘 화면</title>
+<link rel="stylesheet" href="added-5.css">
+<script src="added-5.js"></script>
+</head>
+<body>
+<script>
+const upper = [['체스트프레스', '35 kg, 10회 3세트'], ['랫풀다운', '30 kg, 12회 3세트'], ['숄더프레스', '15 kg, 12회 3세트'], ['덤벨 컬', '8 kg, 12회 3세트'], ['플랭크', '40초 3세트'], ['인클라인 걷기', '6%, 4.5km/h, 20분']]
+const lower = [['고블릿 스쿼트', '16 kg, 12회 3세트'], ['레그 익스텐션', '40 kg, 12회 3세트'], ['라잉 레그컬', '30 kg, 12회 3세트']]
+show($('걷기 전', today('상체', list(upper) + solo() + start))
+  + $('걷고 난 뒤, 차례는 그대로', today('상체', list(upper) + solo(true) + start))
+  + $('쉬는 날', today('휴식', `<div class="small" style="margin-top:24px">마지막으로 한 날</div>${three([['1', '일 전', '상체'], ['2', '일 전', '러닝'], ['4', '일 전', '하체']])}<div class="next">내일은 하체</div>${list(lower, 'margin-top:14px')}${solo()}`))
+  + $('러닝 날, 목표도 거리 기록도 없을 때', today('러닝', `<div class="small" style="margin-top:24px">지난번 러닝</div>${three([['12/8', '', '날짜'], ['35', '분', '시간']]).replace('space-between', 'flex-start').replace('class="three"', 'class="three" style="justify-content:flex-start;gap:72px"')}${solo()}${start}`)))
+</script>
+</body>
+</html>

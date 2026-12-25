@@ -1,12 +1,12 @@
 // 화면이 보는 데이터와 폰에 쓰는 순서. 화면은 바로 바뀌고, 저장은 될 때까지 다시 한다.
 import { addDays, changeDay, complete, type DayPlan } from '../../../packages/schedule/src/schedule.ts'
-import { withCardio } from './domain/cardio.ts'
-import { isCompleted, type AppState, type RecordFile } from './domain/types.ts'
+import { CARDIO_PART, withCardio } from './domain/cardio.ts'
+import { isCompleted, takesTurn, type AppState, type RecordFile } from './domain/types.ts'
 import { openFrom } from './domain/calendar.ts'
 import { activityOf, RUN } from './domain/today.ts'
 import { addToRecord, applyWatch, recordOf, type WatchBatch } from './domain/watch.ts'
 import { keepSetCounts } from './domain/edit.ts'
-import { addMemo, finish, localDate, settleTimer, start, startRun, type Active } from './domain/workout.ts'
+import { addMemo, finish, localDate, settleTimer, start, startCardio, startRun, type Active } from './domain/workout.ts'
 import { isActive, isRecord, isState } from './files.ts'
 import type { Native } from './native.ts'
 
@@ -79,7 +79,7 @@ export class Store {
   private fillTurnFrom(): void {
     const { schedule } = this.state
     if (schedule.turnFrom) return
-    const last = this.records.filter(isCompleted).map((r) => r.date).sort().at(-1)
+    const last = this.records.filter(takesTurn).map((r) => r.date).sort().at(-1)
     this.state = { ...this.state, schedule: { ...schedule, turnFrom: last ? addDays(last, 1) : this.today } }
   }
 
@@ -101,6 +101,12 @@ export class Store {
   /** 러닝 날. */
   startRun(): void {
     const active = !this.active && startRun(this.state, this.records, this.now(), newId, RUN)
+    if (active) this.updateActive(active)
+  }
+
+  /** 차례와 상관없이 유산소 하나만 한다. */
+  startSolo(exerciseId: string): void {
+    const active = !this.active && startCardio(this.state, this.records, this.now(), newId, CARDIO_PART, 'cardio', exerciseId)
     if (active) this.updateActive(active)
   }
 
@@ -181,7 +187,7 @@ export class Store {
   private replaceRecord(before: RecordFile | undefined, after: RecordFile, planId: string | undefined): void {
     this.records = [...this.records.filter((r) => r !== before), after]
     this.put(`records/${after.id}`, after)
-    if (isCompleted(after) && !(before && isCompleted(before))) {
+    if (takesTurn(after) && !(before && takesTurn(before))) {
       this.usePlan(planId)
       this.count(after)
     }
@@ -198,7 +204,7 @@ export class Store {
     this.edit((state) => {
       const { schedule } = state
       // 오늘 이미 하나를 마쳤으면 차례는 벌써 움직였다. 오늘 더 할 것만 적어 둔다.
-      const next = date === today && records.some((r) => r.date === today && isCompleted(r))
+      const next = date === today && records.some((r) => r.date === today && takesTurn(r))
         ? { ...schedule, overrides: { ...schedule.overrides, [today]: plan } }
         : changeDay(schedule, openFrom(state, records, today), date, plan)
       return { ...state, schedule: next }
@@ -229,7 +235,7 @@ export class Store {
     const completed = isCompleted(record)
     if (this.active) this.state = keepSetCounts(this.state, this.active)
     if (completed) this.usePlan(planId)
-    if (completed) this.count(record)
+    if (takesTurn(record)) this.count(record)
     else this.put('state', this.state)
     this.active = null
     this.put('active', REMOVED)
@@ -242,7 +248,7 @@ export class Store {
   /** 기록만 쓰고 꺼졌거나 루틴 파일을 되돌렸으면, 아직 세지 않은 기록을 한 날 순서대로 센다. */
   private countMissed(): void {
     const { countedRecordIds } = this.state.schedule
-    const missed = this.records.filter((r) => isCompleted(r) && !countedRecordIds.includes(r.id))
+    const missed = this.records.filter((r) => takesTurn(r) && !countedRecordIds.includes(r.id))
     if (missed.length === 0) return
     let { schedule } = this.state
     for (const r of missed.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))) {
@@ -253,7 +259,7 @@ export class Store {
   }
 
   private count(record: RecordFile): void {
-    const laterRecordExists = this.records.some((r) => r.id !== record.id && Date.parse(r.startedAt) > Date.parse(record.startedAt))
+    const laterRecordExists = this.records.some((r) => r.kind !== 'cardio' && r.id !== record.id && Date.parse(r.startedAt) > Date.parse(record.startedAt))
     // 쉬기로 한 날에 뒤늦게 한 것이 생기면 쉬는 날이 아니다.
     const { [record.date]: chosen, ...others } = this.state.schedule.overrides
     const before = chosen?.kind === 'rest' && record.date === this.today ? { ...this.state.schedule, overrides: others } : this.state.schedule

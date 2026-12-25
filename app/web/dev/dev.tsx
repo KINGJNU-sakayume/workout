@@ -3,7 +3,7 @@
 import { withCardio } from '../src/domain/cardio.ts'
 import type { AppState, DoneExercise, Plan, RecordFile } from '../src/domain/types.ts'
 import {
-  addMemo, completeSet, finish, finishTimer, goTo, needsWeight, nextSet, setNumbers, skipRest, start, startTimer, type Active,
+  addMemo, completeSet, finish, finishTimer, goTo, needsWeight, nextSet, pauseTimer, setNumbers, skipRest, settleTimer, start, startCardio, startRun, startTimer, type Active,
 } from '../src/domain/workout.ts'
 import { mount } from '../src/main.tsx'
 import type { HubNative, Native, WatchNative, WatchStatus } from '../src/native.ts'
@@ -97,12 +97,12 @@ switch (scene) {
     state.schedule = { ...state.schedule, nextSlotId: 'slot-2', countedRecordIds: records.map((r) => r.id), ...(scene === 'rest-run' && { overrides: { '2026-12-23': { kind: 'rest' } } }) }
     break
   }
-  case 'cardio-incline': case 'cardio-ready': case 'cardio-first': case 'cardio-going': case 'cardio-going-edit': case 'cardio-order': case 'cardio-distance': case 'cardio-last': case 'cardio-share': case 'cardio-finished': {
+  case 'cardio-incline': case 'cardio-ready': case 'cardio-first': case 'cardio-going': case 'cardio-paused': case 'cardio-going-edit': case 'cardio-order': case 'cardio-distance': case 'cardio-last': case 'cardio-share': case 'cardio-finished': {
     // 근력운동 앞에 사이클, 뒤에 인클라인 걷기.
     withWarmup(scene === 'cardio-first')
     const distance = scene === 'cardio-distance'
     clock = at('19:12:42')
-    active = begin(lower.id, distance ? 312 : scene === 'cardio-going' ? 3082 : 2890)
+    active = begin(lower.id, distance ? 312 : scene === 'cardio-going' || scene === 'cardio-paused' ? 3082 : 2890)
     const [cycle] = active.exercises[0].sets
     active = finishTimer(startTimer(active, cycle.id, now().getTime() - 315_000), now().getTime() - 12_000)
     if (distance) break
@@ -113,6 +113,7 @@ switch (scene) {
     const walk = active.exercises[6].sets[0]
     if (scene === 'cardio-incline' || scene === 'cardio-first') break
     active = startTimer(active, walk.id, now().getTime() - (scene === 'cardio-ready' ? 500 : 195_000))
+    if (scene === 'cardio-paused') active = pauseTimer(active, now().getTime() - 60_000)
     if (scene === 'cardio-going-edit') presses = ['고치기']
     if (scene === 'cardio-order') options = { opened: 'order' }
     if (scene === 'cardio-share') {
@@ -131,6 +132,78 @@ switch (scene) {
     records.shift()
     active = skipRest(squats(begin(lower.id, 490)))
     if (scene === 'no-weight-set') active = setNumbers(active, active.exercises[1].sets[0].id, { weight: 40, reps: 12 })
+    break
+  }
+  case 'goal': case 'goal-many': case 'goal-edit': case 'goal-add': case 'goal-going': case 'goal-paused': case 'goal-going-edit': case 'goal-over': case 'goal-done': case 'goal-history': {
+    // 5분 걷기, 20분 달리기, 5분 걷기.
+    clock = at('19:12:42')
+    records.length = 0
+    records.push({ ...jog('2026-12-08', 6, 35), exercises: [{ exerciseId: 'indoor-run', name: '실내 달리기', load: 'cardio', sets: [{ id: newId(), name: '걷기', weight: null, reps: 300, speed: 5 }, { id: newId(), name: '달리기', weight: null, reps: 1800, speed: 8 }] }] })
+    const section = (name: string, minutes: number, speed: number) => ({ name, weight: null, reps: minutes * 60, speed })
+    const run = scene === 'goal-many' ? Array.from({ length: 6 }, () => [section('걷기', 2, 5), section('달리기', 3, 9)]).flat() : [section('달리기', 20, 8)]
+    state.runPlans = [{ id: 'goal', approvedAt: at('09:00:00').toISOString(), sets: [section('걷기', 5, 5), ...run, section('걷기', 5, 5)], note: '지난번보다 달리는 시간을 5분 늘렸어요.' }]
+    state.schedule = { ...state.schedule, overrides: { '2026-12-23': { kind: 'run' } }, countedRecordIds: records.map((r) => r.id) }
+    if (scene === 'goal' || scene === 'goal-many') break
+    const before = scene === 'goal-edit' || scene === 'goal-add'
+    const beganAt = now().getTime() - 758_000
+    active = startRun(state, records, new Date(before ? now().getTime() - 12_000 : beganAt), newId, '러닝')!
+    if (scene === 'goal-edit') presses = ['줄 2']
+    if (scene === 'goal-add') presses = ['한 구간 더']
+    if (before) break
+    active = settleTimer(startTimer(active, active.exercises[0].sets[0].id, beganAt - 3000), now().getTime())
+    if (scene === 'goal-paused') active = pauseTimer(active, now().getTime())
+    if (scene === 'goal-going-edit') presses = ['줄 2']
+    if (scene === 'goal-over') active = finishTimer(active, now().getTime())
+    if (scene === 'goal-done' || scene === 'goal-history') {
+      records.push(finish(settleTimer(active, now().getTime() + 3_600_000), new Date(beganAt + 1_800_000))!)
+      active = null
+      state.usedPlanIds = [...state.usedPlanIds, 'goal']
+      if (scene === 'goal-history') options = { tab: 'calendar', page: { at: 'day', date: '2026-12-23' } }
+    }
+    break
+  }
+  case 'preset': case 'preset-run': case 'preset-run-item': case 'preset-run-edit': case 'preset-run-gone': case 'preset-run-none': case 'preset-solo': case 'preset-solo-item': case 'preset-today': {
+    const walk = { name: '걷기', weight: null, reps: 300, speed: 3 }
+    if (scene !== 'preset-run-none') state.runSections = [{ id: 'a', ...walk }, { id: 'b', name: '달리기', weight: null, reps: 1200, speed: 8.5 }, { id: 'c', ...walk }]
+    state.soloNumbers = { 'incline-walk': { weight: null, reps: 3600, incline: 5, speed: 5 } }
+    records.length = 0
+    records.push(jog('2026-12-08', 8, 35))
+    if (scene === 'preset-today') { state.schedule = { ...state.schedule, overrides: { '2026-12-23': { kind: 'run' } }, countedRecordIds: records.map((r) => r.id) }; break }
+    options = { tab: 'routines', ...(scene !== 'preset' && { page: { at: scene.startsWith('preset-solo') ? 'solo-preset' : 'run-preset' } }) }
+    if (scene === 'preset-run-item') presses = ['달리기8.5km/h, 20분']
+    if (scene === 'preset-run-edit') presses = ['편집']
+    if (scene === 'preset-run-gone') presses = ['편집', '달리기 빼기']
+    if (scene === 'preset-solo-item') presses = ['인클라인 걷기5%, 5.0km/h, 60분']
+    break
+  }
+  case 'solo': case 'solo-open': case 'solo-done': case 'solo-rest': case 'solo-run': case 'solo-first': case 'solo-work': case 'solo-over': case 'solo-manual': case 'solo-calendar': case 'solo-history': {
+    clock = at('08:40:00')
+    const add = (date: string, hour: string, values: Partial<RecordFile>) => records.push({ ...record(date, values), startedAt: at(hour, date).toISOString(), endedAt: at(hour.replace(/^(..):00/, '$1:50'), date).toISOString() })
+    const walk = (date: string) => add(date, '09:00:00', { kind: 'cardio', exercises: [{ exerciseId: 'incline-walk', name: '인클라인 걷기', load: 'cardio', sets: [{ id: newId(), weight: null, reps: 3600, incline: 6, speed: 4.5 }] }] })
+    const names = ['체스트프레스', '랫풀다운', '숄더프레스', '덤벨 컬']
+    state.exercises = [...state.exercises, ...names.map((name, i) => ({ id: `u${i}`, name, part: '등', load: 'weight' as const, step: 5 })), { id: 'hold', name: '플랭크', part: '복근', load: 'time' as const, step: 0 }]
+    state.routines = state.routines.map((r) => (r.id === upper.id ? { ...r, items: [
+      ...names.map((_, i) => ({ exerciseId: `u${i}`, sets: 3, reps: i ? 12 : 10, weight: [35, 30, 15, 8][i], rest: 90 })),
+      { exerciseId: 'hold', sets: 3, reps: 40, weight: null, rest: 60 }, { exerciseId: 'incline-walk', sets: 1, reps: 1200, weight: null, rest: 0, incline: 6, speed: 4.5 },
+    ] } : { ...r, items: r.items.slice(0, 3).map((item, i) => ({ ...item, weight: weights[i], sets: 3 })) }))
+    state.plans = []
+    records.length = 0
+    if (scene !== 'solo-first') walk('2026-12-21')
+    if (scene === 'solo-done') walk('2026-12-23')
+    if (scene === 'solo-open') presses = ['따로 하는 유산소, 인클라인 걷기, 바꾸기']
+    if (scene === 'solo-calendar') { options = { tab: 'calendar' }; for (const d of ['13', '14', '16', '18', '19']) walk(`2026-12-${d}`) }
+    if (scene === 'solo-history') { options = { tab: 'calendar', page: { at: 'day', date: '2026-12-14' } }; walk('2026-12-14'); Object.assign(records.at(-1)!.exercises[0].sets[0], { speed: 5, legs: [{ seconds: 2400, incline: 6, speed: 4.5 }] }) }
+    for (const [routine, days] of [[upper, ['14', '19', '22']], [lower, ['12', '16', '21']]] as const) for (const d of days) add(`2026-12-${d}`, '19:00:00', { routineId: routine.id, routineName: routine.name, exercises: [done('push-up', null, [10])] })
+    if (scene === 'solo-run' || scene === 'solo-rest') add(scene === 'solo-run' ? '2026-12-08' : '2026-12-20', '19:00:00', { kind: 'run' })
+    if (scene === 'solo-run') records.at(-1)!.endedAt = at('19:35:00', '2026-12-08').toISOString()
+    const plan = scene === 'solo-rest' ? { kind: 'rest' as const } : scene === 'solo-run' ? { kind: 'run' as const } : { kind: 'routine' as const, routineId: upper.id }
+    state.schedule = { ...state.schedule, overrides: { '2026-12-23': plan }, countedRecordIds: records.map((r) => r.id) }
+    if (scene === 'solo-work' || scene === 'solo-over' || scene === 'solo-manual') {
+      active = startCardio(state, records, new Date(now().getTime() - 60_000), newId, '유산소', 'cardio', 'incline-walk')!
+      const { id } = active.exercises[0].sets[0]
+      if (scene !== 'solo-work') active = startTimer(active, id, now().getTime() - 3_602_000)
+      if (scene === 'solo-manual') active = finishTimer(active, now().getTime() - 600_000)
+    }
     break
   }
   case 'none': state.routines = []; break

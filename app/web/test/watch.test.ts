@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { AppState, RecordFile } from '../src/domain/types.ts'
 import { CARDIO, withCardio } from '../src/domain/cardio.ts'
-import { beginNow, cancelTimer, completeSet, finishTimer, goTo, setNumbers, READY, removeSet, settleTimer, start, startTimer, uncheckSet, type Active } from '../src/domain/workout.ts'
+import { beginNow, cancelTimer, completeSet, finishTimer, goTo, setNumbers, READY, pauseTimer, removeSet, resumeTimer, settleTimer, start, startCardio, startRun, startTimer, uncheckSet, type Active } from '../src/domain/workout.ts'
 import { addToRecord, applyWatch, idleOf, recordOf, workoutForWatch, type WatchBatch, type WatchEvent } from '../src/domain/watch.ts'
 import type { Native, WatchStatus } from '../src/native.ts'
 import { Store } from '../src/store.ts'
@@ -332,7 +332,7 @@ test('끊기고 꺼지고 저장에 실패해도 두 기기에서 한 체크가 
 
 /** Swift 시험이 같은 모양으로 만들어 비교한다. */
 const brief = (v: View) => [
-  v.current, v.rest ? `${v.rest.setId} ${v.rest.endsAt} ${v.rest.total}` : '-', v.timer ? `${v.timer.setId} ${v.timer.startedAt} ${v.timer.endsAt}` : '-', v.applied.length,
+  v.current, v.rest ? `${v.rest.setId} ${v.rest.endsAt} ${v.rest.total}` : '-', v.timer ? `${v.timer.setId} ${v.timer.startedAt} ${v.timer.endsAt} ${v.timer.pausedAt ?? '-'}` : '-', v.applied.length, v.overAt ?? '-',
   ...v.exercises.flatMap((e) => e.sets.map((s) => `${s.weight ?? '-'}x${s.reps}${s.done ? '+' : ''}`)),
 ].join(',')
 
@@ -389,6 +389,65 @@ test('워치의 Swift 규칙과 맞춰 볼 자료가 지금 규칙과 같다', (
         ? { id, type: 'timer', at, setId: s.id, endsAt: a.timer?.setId === s.id ? (hold && random() < 0.3 ? a.timer.startedAt : a.timer.endsAt + (hold ? 10_000 : 60_000)) : at + (cardio ? READY : 0) + s.reps * 1000 }
         : random() < 0.2 ? { id, type: 'rest', at, setId: a.rest?.setId ?? s.id, endsAt: pick([at, at + 10_000]) }
         : { id, type: random() < 0.25 ? 'numbers' : 'complete', at, setId: s.id, weight, reps: cardio ? pick([s.reps, 60, 725]) : pick([s.reps, 6, 0, 12]) }
+      const next = applyWatch(a, event)
+      cases.push({ before: workoutForWatch(a), event, after: brief(workoutForWatch(next)) })
+      a = next
+    }
+  }
+  // 러닝과 따로 하는 유산소. 시간이 다 된 것과 직접 마친 것을 가린다.
+  for (const [i, id] of ['cycle', 'incline-walk', 'indoor-run'].entries()) {
+    const from = Date.parse('2026-12-24T10:00:00Z')
+    let n = 0
+    let a = startCardio(withCardio(seed), [], new Date(from), () => `k${i}-${n++}`, '이름', i === 2 ? 'run' : 'cardio', id)!
+    a = setNumbers(a, a.exercises[0].sets[0].id, { weight: null, reps: 600, incline: 6, speed: 5 })
+    a = startTimer(a, a.exercises[0].sets[0].id, from)
+    for (const at of [a.timer!.endsAt - 60_000, a.timer!.endsAt]) {
+      const event: WatchEvent = { id: `k${at}`, type: 'complete', at, setId: a.timer!.setId, reps: 600 }
+      cases.push({ before: workoutForWatch(a), event, after: brief(workoutForWatch(applyWatch(a, event))) })
+    }
+  }
+  // 멈춤과 계속. 두 번 누르거나, 세는 동안이거나, 멈춘 채로 늘리고 마쳐도 같다.
+  for (const [i, id] of ['incline-walk', 'x3'].entries()) {
+    const from = Date.parse('2026-12-24T10:00:00Z')
+    const state: AppState = { ...withCardio(seed), usedPlanIds: [], plans: [], exercises: [...CARDIO, { id: 'x3', name: '버티기', part: '등', load: 'time', step: 0 }], routines: [{ id: 'r', name: '이름', items: [{ exerciseId: id, sets: 1, reps: 600, weight: null, rest: 0, incline: 6, speed: 5 }] }] }
+    let n = 0
+    let a = start(state, 'r', [], new Date(from), () => `q${i}-${n++}`)
+    const setId = a.exercises[0].sets[0].id
+    a = startTimer(a, setId, from)
+    const end = a.timer!.endsAt
+    const steps: Omit<WatchEvent, 'id'>[] = [
+      { type: 'pause', at: from + 1000 }, { type: 'resume', at: from + 2000 }, { type: 'pause', at: from + 60_000 }, { type: 'pause', at: from + 70_000 },
+      { type: 'timer', at: from + 80_000, endsAt: end + 60_000 }, { type: 'resume', at: from + 50_000 }, { type: 'pause', at: from + 90_000 },
+      { type: 'resume', at: from + 190_000 }, { type: 'pause', at: end + 900_000 }, { type: 'pause', at: from + 300_000 }, { type: 'complete', at: from + 300_000, reps: 180 },
+    ]
+    for (const [k, step] of steps.entries()) {
+      const event: WatchEvent = { id: `q${i}-e${k}`, setId, ...step }
+      const next = applyWatch(a, event)
+      cases.push({ before: workoutForWatch(a), event, after: brief(workoutForWatch(next)) })
+      a = next
+    }
+  }
+  // 구간 러닝. 저절로 이어지고, 직접 마치면 남은 구간이 빠지고, 폰이 뺀 구간을 워치가 했으면 되살린다.
+  const MIN = 60_000
+  type Step = Omit<WatchEvent, 'id' | 'setId'> & { set: number }
+  const runs: Step[][] = [
+    [{ type: 'complete', set: 0, at: 5 * MIN, reps: 300 }, { type: 'complete', set: 1, at: 25 * MIN, reps: 1200 }, { type: 'complete', set: 2, at: 30 * MIN, reps: 300 }],
+    [{ type: 'complete', set: 0, at: 5 * MIN, reps: 300 }, { type: 'complete', set: 1, at: 12 * MIN, reps: 420 }, { type: 'complete', set: 2, at: 30 * MIN, reps: 290, speed: 5, section: '걷기', exerciseId: 'indoor-run' }],
+    [{ type: 'complete', set: 0, at: 5 * MIN, reps: 300 }, { type: 'complete', set: 1, at: 5 * MIN + 29_999, reps: 60 }, { type: 'complete', set: 1, at: 25 * MIN, reps: 1200, exerciseId: 'indoor-run' }],
+    [{ type: 'complete', set: 0, at: 20_000, reps: 60 }],
+    [{ type: 'complete', set: 0, at: 6 * MIN, reps: 300 }, { type: 'pause', set: 1, at: 10 * MIN }, { type: 'timer', set: 1, at: 10 * MIN, endsAt: 26 * MIN }, { type: 'resume', set: 1, at: 12 * MIN }, { type: 'complete', set: 1, at: 28 * MIN, reps: 1260 }, { type: 'pause', set: 1, at: 29 * MIN }],
+    [{ type: 'pause', set: 0, at: 2 * MIN }, { type: 'complete', set: 0, at: 2 * MIN, reps: 120 }],
+  ]
+  for (const [i, steps] of [...runs, [runs[0][0]]].entries()) {
+    const from = Date.parse('2026-12-24T10:00:00Z')
+    const state: AppState = { ...withCardio(seed), runPlans: [{ id: 'g', approvedAt: '2026-12-24T09:00:00Z', sets: [['걷기', 300, 5], ['달리기', 1200, 8], ['걷기', 300, 5]].map(([name, reps, speed]) => ({ name: name as string, weight: null, reps: reps as number, speed: speed as number })) }] }
+    let n = 0
+    let a = startRun(state, [], new Date(from), () => `g${i}-${n++}`, '이름')!
+    const ids = a.exercises[0].sets.map((s) => s.id)
+    // 마지막 것은 시작하지 않았을 때다.
+    if (i < runs.length) a = startTimer(a, ids[0], from - READY)
+    for (const [k, { set, at, endsAt, ...step }] of steps.entries()) {
+      const event: WatchEvent = { id: `g${i}-e${k}`, setId: ids[set], at: from + at, ...(endsAt !== undefined && { endsAt: from + endsAt }), ...step }
       const next = applyWatch(a, event)
       cases.push({ before: workoutForWatch(a), event, after: brief(workoutForWatch(next)) })
       a = next
@@ -518,4 +577,17 @@ test('버티는 운동은 끝나는 알림과 그 뒤 쉬는 시간의 알림을
   store.settleTimer()
   assert.equal(store.active!.rest!.endsAt, from + 90_000)
   assert.deepEqual([phone.timers.length, phone.alarms.length], counts)
+})
+
+test('멈추면 폰의 끝나는 알림을 지우고, 계속하면 늦춘 시각으로 다시 건다', async () => {
+  const { phone, store } = await working()
+  await store.finishWorkout()
+  store.startSolo('indoor-walk')
+  const set = store.active!.exercises[0].sets[0]
+  store.updateActive(startTimer(setNumbers(store.active!, set.id, { weight: null, reps: 600, speed: 5 }), set.id, T() - READY))
+  assert.equal(last(phone.timers), T() + 600_000)
+  store.updateActive(pauseTimer(store.active!, T() + 60_000))
+  assert.equal(last(phone.timers), null)
+  store.updateActive(resumeTimer(store.active!, T() + 90_000))
+  assert.equal(last(phone.timers), T() + 630_000)
 })

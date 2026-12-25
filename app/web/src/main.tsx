@@ -8,6 +8,7 @@ import type { HubNative, Native, WatchNative } from './native.ts'
 import { Calendar, type CalendarView } from './screens/Calendar.tsx'
 import { Exercises } from './screens/Exercises.tsx'
 import { History } from './screens/History.tsx'
+import { RunPreset, SoloPreset } from './screens/Presets.tsx'
 import { Cycle, RoutineNew, RoutinePage, Routines } from './screens/Routines.tsx'
 import { GymName, Settings } from './screens/Settings.tsx'
 import { Summary } from './screens/Summary.tsx'
@@ -18,7 +19,7 @@ import { TabBar, type Tab } from './ui/TabBar.tsx'
 import { WatchLink } from './watch.ts'
 
 /** 탭에서 한 단계 들어간 화면. */
-export type Page = { at: 'day'; date: string } | { at: 'order' | 'new-routine' | 'exercises' | 'gym' } | { at: 'routine'; id: string }
+export type Page = { at: 'day'; date: string } | { at: 'order' | 'new-routine' | 'exercises' | 'gym' | 'run-preset' | 'solo-preset' } | { at: 'routine'; id: string }
 type Props = { store: Store; watch: WatchLink; hub: HubLink; native: Native; now: () => Date; opened?: 'order' | 'end' | 'memo'; summary?: RecordFile; tab?: Tab; page?: Page; selected?: string }
 
 export function App({ store, watch, hub, native, now, opened, summary, ...first }: Props) {
@@ -35,8 +36,8 @@ export function App({ store, watch, hub, native, now, opened, summary, ...first 
     document.addEventListener('visibilitychange', look)
     return () => document.removeEventListener('visibilitychange', look)
   }, [hub])
-  // 러닝은 요약 이미지가 없다. 오늘 화면에 바로 숫자가 나온다.
-  const onEnd = (record: RecordFile | null) => { if (record?.kind === 'run') setTab('today'); else setShown(record) }
+  // 러닝과 따로 한 유산소는 요약 이미지가 없다. 오늘 화면에 바로 숫자가 나온다.
+  const onEnd = (record: RecordFile | null) => { if (record && record.kind !== 'routine') setTab('today'); else setShown(record) }
   useEffect(() => { watch.onEnd = onEnd }, [watch])
   // 자정이 지난 뒤 다시 열면 오늘이 바뀐다.
   useEffect(() => {
@@ -48,7 +49,7 @@ export function App({ store, watch, hub, native, now, opened, summary, ...first 
   const { active } = store
   const alarm = store.state.restAlarm ?? true
   // 유산소의 시간이 다 되면 어느 화면을 보고 있든 마친 것으로 적는다.
-  const endsAt = active?.timer?.endsAt
+  const endsAt = active?.timer?.pausedAt === undefined ? active?.timer?.endsAt : undefined
   useEffect(() => {
     if (endsAt === undefined) return
     const settle = () => store.settleTimer()
@@ -77,6 +78,8 @@ export function App({ store, watch, hub, native, now, opened, summary, ...first 
     case 'order': return <Cycle store={store} onClose={close} />
     case 'routine': return <RoutinePage key={page.id} store={store} id={page.id} onClose={close} />
     case 'new-routine': return <RoutineNew store={store} onDone={(id) => { setTab('routines'); setPage({ at: 'routine', id }) }} onCancel={close} />
+    case 'run-preset': return <RunPreset store={store} onClose={close} />
+    case 'solo-preset': return <SoloPreset store={store} onClose={close} />
     case 'exercises': return <Exercises store={store} onClose={close} />
     case 'gym': return <GymName store={store} onClose={close} />
   }
@@ -89,7 +92,8 @@ export function App({ store, watch, hub, native, now, opened, summary, ...first 
     <div class="screen">
       {tab === 'today' ? <Today store={store} onSummary={setShown} onNewRoutine={() => setPage({ at: 'new-routine' })} />
         : tab === 'calendar' ? <Calendar store={store} view={calendar} onView={setCalendar} onDay={(date) => setPage({ at: 'day', date })} />
-          : tab === 'routines' ? <Routines store={store} onOrder={() => setPage({ at: 'order' })} onRoutine={(id) => setPage({ at: 'routine', id })} onNew={() => setPage({ at: 'new-routine' })} />
+          : tab === 'routines' ? <Routines store={store} onOrder={() => setPage({ at: 'order' })} onRoutine={(id) => setPage({ at: 'routine', id })} onNew={() => setPage({ at: 'new-routine' })}
+            onRun={() => setPage({ at: 'run-preset' })} onSolo={() => setPage({ at: 'solo-preset' })} />
             : <Settings store={store} hub={hub} native={native} expires={expires} onExercises={() => setPage({ at: 'exercises' })} onGym={() => setPage({ at: 'gym' })} />}
       <TabBar tab={tab} onSelect={select} />
     </div>

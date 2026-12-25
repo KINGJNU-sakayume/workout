@@ -12,12 +12,15 @@ struct RootScreen: View {
         case .restOver: RestOverScreen(model: model)
         case .ready, .going: GoingScreen(model: model)
         case .cardioOver: CardioOverScreen(model: model)
+        case .nextSection: NextSectionScreen(model: model)
         case .finished:
             let sets = model.workout?.doneSets ?? 0
             MessageScreen(title: "모두 마쳤어요", note: "오늘 \(model.workout?.head.routineName ?? "")" + (sets > 0 ? " \(sets)세트" : ""),
                           button: "운동 종료", action: model.end)
         case .interrupted:
             MessageScreen(title: "워치 기록이 끝났어요", note: "다른 운동이 시작됐어요", button: "다시 시작", action: model.restart)
+        case .missed:
+            MessageScreen(title: "\(model.missed?.objectName ?? "운동을")\n재지 못했어요", note: "운동 기록은 그대로예요", button: "이어서 재기", action: model.restart)
         }
     }
 }
@@ -49,6 +52,17 @@ struct MessageScreen: View {
             if let button {
                 BigButton(title: button, height: 64 * u, fontSize: 22 * u, background: .white, foreground: .ink, action: action)
             }
+        }
+    }
+}
+
+private extension Measure {
+    var objectName: String {
+        switch self {
+        case .strength: "근력운동을"
+        case .run: "달리기를"
+        case .walk: "걷기를"
+        case .cycle: "사이클을"
         }
     }
 }
@@ -232,7 +246,8 @@ struct GoingScreen: View {
         WatchCanvas { u in
             if let timer = model.workout?.timer, let at = model.workout?.going {
                 let hold = at.exercise.load == .time
-                WatchHeader(name: at.exercise.name, subtitle: hold ? "\(at.index + 1)/\(at.exercise.sets.count)세트" : at.cardioText, u: u)
+                let paused = timer.pausedAt != nil
+                WatchHeader(name: at.title, subtitle: paused ? "멈춤" : hold ? "\(at.index + 1)/\(at.exercise.sets.count)세트" : at.cardioText, u: u)
                 Spacer(minLength: 0)
                 if model.screen == .ready {
                     TimelineView(.periodic(from: timer.start.addingTimeInterval(-60 + 0.02), by: 1)) { context in
@@ -251,7 +266,7 @@ struct GoingScreen: View {
                 } else {
                     TimelineView(.periodic(from: timer.end.addingTimeInterval(-7200 + 0.02), by: 1)) { context in
                         VStack(spacing: 10 * u) {
-                            Text(clock(remainingSeconds(until: timer.end, now: context.date)))
+                            Text(clock(remainingSeconds(until: timer.end, now: timer.paused ?? context.date)))
                                 .font(number((hold ? 96 : 92) * u))
                                 .monospacedDigit()
                                 .lineLimit(1)
@@ -259,25 +274,54 @@ struct GoingScreen: View {
                                 .frame(height: 84 * u)
                             Capsule().fill(Color.watchButton)
                                 .overlay(alignment: .leading) {
-                                    let left = timer.end.timeIntervalSince(context.date) / max(timer.length, 1)
+                                    let left = timer.end.timeIntervalSince(timer.paused ?? context.date) / max(timer.length, 1)
                                     Rectangle().fill(Color.watchBlue).frame(width: 180 * u * min(1, max(0, left)))
                                 }
                                 .clipShape(.capsule)
                                 .frame(width: 180 * u, height: 6 * u)
                         }
                     }
+                    .opacity(paused ? 0.55 : 1)
                     Spacer(minLength: 0)
                     HStack(spacing: 8 * u) {
-                        BigButton(title: hold ? "+10초" : "+1분", height: 52 * u, fontSize: 17 * u, weight: .semibold,
-                                  background: .watchButton, foreground: .white, action: model.extendTimer)
-                        BigButton(title: "마치기", height: 52 * u, fontSize: 17 * u,
-                                  background: .watchBlue, foreground: .white, action: model.finishTimer)
+                        BigButton(title: paused ? "마치기" : hold ? "+10초" : "+1분", height: 52 * u, fontSize: 17 * u, weight: .semibold,
+                                  background: .watchButton, foreground: .white, action: paused ? model.finishTimer : model.extendTimer)
+                        BigButton(title: paused ? "계속" : hold ? "마치기" : "멈춤", height: 52 * u, fontSize: 17 * u,
+                                  background: .watchBlue, foreground: .white,
+                                  action: paused ? model.resumeTimer : hold ? model.finishTimer : model.pauseTimer)
                     }
                 }
             }
         }
         .contentShape(.rect)
         .onTapGesture { if model.screen == .ready { model.beginTimer() } }
+    }
+}
+
+/// 구간이 바뀌었다. 5초 뒤에 저절로 닫히고, 그동안에도 시간은 흐른다.
+struct NextSectionScreen: View {
+    let model: WatchModel
+
+    var body: some View {
+        WatchCanvas(background: .watchBlue, top: 34) { u in
+            if let set = model.nextSection {
+                Text("다음 \(set.name ?? "구간")")
+                    .font(.system(size: 28 * u, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(height: 38 * u)
+                Spacer(minLength: 0)
+                Text(set.speed.map { String(format: "%.1f", $0) } ?? "\(set.reps / 60)")
+                    .font(number(84 * u))
+                    .monospacedDigit()
+                    .frame(height: 84 * u)
+                Text(set.speed == nil ? "분" : "km/h, \(set.reps / 60)분")
+                    .font(.system(size: 20 * u, weight: .bold))
+                    .frame(height: 28 * u)
+                Spacer(minLength: 0)
+                BigButton(title: "확인", height: 52 * u, fontSize: 17 * u, background: .white, foreground: .blueDeep, action: model.dismissNextSection)
+            }
+        }
     }
 }
 

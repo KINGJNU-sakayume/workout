@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>루틴 탭의 러닝과 유산소</title>
+<link rel="stylesheet" href="added-5.css">
+<script src="added-5.js"></script>
+<style>
+.heading{flex-shrink:0;min-height:56px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.heading h1{margin:0;font-size:34px;line-height:44px}.heading .link{font-size:15px}
+.back{flex-shrink:0;height:44px;display:flex;align-items:center;gap:9px;color:var(--link);font-size:17px;font-weight:600}
+.ln{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;min-height:65px;border-top:1px solid var(--hair)}
+.ln.tall{min-height:81px;margin-bottom:30px}
+.ln b{display:block;font-size:18px;line-height:26px;font-weight:600}.ln small{display:block;font-size:14px;line-height:20px;color:var(--muted)}
+.add{flex-shrink:0;height:60px;border-top:1px solid var(--hair);display:flex;align-items:center;color:var(--link);font-size:18px;font-weight:600}
+.sheet2{position:absolute;left:0;right:0;bottom:0;padding:24px 24px 34px;border-radius:28px 28px 0 0;background:#fff;box-shadow:0 -8px 28px rgba(20,33,48,.16)}
+.sheet2 h2{margin:0 0 8px;font-size:20px;line-height:28px}
+.sheet2>.r{display:flex;justify-content:space-between;align-items:center;height:61px;border-top:1px solid var(--hair);font-size:17px;font-weight:600}
+.sheet2 .r>span{display:flex;align-items:center;gap:8px}.sheet2 .num{margin-right:8px;font-size:30px;font-weight:700}.sheet2 .num small{font-size:16px;font-weight:600}
+.sheet2 i{width:56px;height:48px;border-radius:14px;background:var(--done);font:500 26px/46px Plex;text-align:center}
+.modes{display:flex;gap:24px;height:58px;font-size:18px;font-weight:500;color:var(--muted)}.modes u{height:44px;line-height:41px;text-decoration:none;border-bottom:3px solid var(--ink);color:var(--ink);font-weight:700}.modes span{line-height:41px}
+.wide{margin-top:14px;height:60px;border-radius:18px;background:var(--ink);color:#fff;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.quiet{margin-top:4px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:16px;font-weight:600}
+</style>
+</head>
+<body>
+<script>
+const next = '<svg width="8" height="14" viewBox="0 0 8 14"><path d="M1.5 1.5L7 7l-5.5 5.5" fill="none" stroke="#8494A3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const ln = (a, b, c = '') => `<div class="ln ${c}"><span><b>${a}</b><small>${b}</small></span>${next}</div>`
+const head = (t, a = '') => `<div class="heading"><h1>${t}</h1>${a && `<span class="link">${a}</span>`}</div>`
+const back = '<div class="back"><svg width="10" height="17" viewBox="0 0 10 17"><path d="M8.5 1.5L1.5 8.5l7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>루틴</div>'
+const page = (x, sheet = '') => `<div class="phone"><div class="body">${back}${x}</div>${sheet}</div>`
+const r = (n, v, u) => `<div class="r">${n}<span><span class="num">${v}<small> ${u}</small></span><i>−</i><i>+</i></span></div>`
+const run = head('러닝', '편집') + '<div class="small" style="margin:-8px 0 14px">30분, 3.3km</div>' + ln('걷기', '3.0km/h, 5분') + ln('달리기', '8.5km/h, 20분') + ln('걷기', '3.0km/h, 5분') + '<div class="add">구간 추가</div>'
+const cardio = head('유산소') + ln('인클라인 걷기', '5%, 5.0km/h, 60분') + ln('사이클', '지난번 숫자로 시작') + ln('실내 걷기', '지난번 숫자로 시작') + ln('실내 달리기', '지난번 숫자로 시작')
+const last = '<div class="line" style="margin-top:auto">지난번 러닝<span class="num">12월 8일, 35분</span></div>'
+show($('루틴 탭', tabbed(2, head('루틴') + ln('상체 → 러닝 → 하체', '순서대로', 'tall') + ln('상체', '운동 5개') + ln('하체', '운동 5개') + '<div class="add">새 루틴 만들기</div><div style="flex-shrink:0;height:30px"></div>' + ln('러닝', '3.0km/h 5분 → 8.5km/h 20분 → 3.0km/h 5분') + ln('유산소', '인클라인 걷기 5%, 5.0km/h, 60분')))
+  + $('러닝', page(run))
+  + $('구간을 누르면', page(run, `<div class="sheet2"><h2>2구간</h2><div class="modes"><span>걷기</span><u>달리기</u></div>${r('속도', '8.5', 'km/h')}${r('시간', '20', '분')}<div class="wide">완료</div></div>`))
+  + $('유산소, 줄을 누르면', page(cardio, `<div class="sheet2"><h2>인클라인 걷기</h2>${r('경사', '5', '%')}${r('속도', '5.0', 'km/h')}${r('시간', '60', '분')}<div class="wide">완료</div><div class="quiet">지난번 숫자로 시작하기</div></div>`))
+  + $('러닝 날의 오늘', today('러닝', `<div class="small" style="margin-top:24px">오늘 목표</div>${three([['3.3', 'km', '거리'], ['30', '분', '시간'], ['9:05', '', '1km마다']])}${list([['걷기', '3.0km/h, 5분'], ['달리기', '8.5km/h, 20분'], ['걷기', '3.0km/h, 5분']])}${last}${solo().replace('margin-top:auto', '').replace('6%, 4.5km/h', '5%, 5.0km/h')}${start}`)))
+</script>
+</body>
+</html>

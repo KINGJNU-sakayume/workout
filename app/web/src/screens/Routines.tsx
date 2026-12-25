@@ -1,18 +1,19 @@
 import { Fragment } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { addSlot, moveSlot, passRests, removeSlot, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
-import { beforeDials, DIALS, dialText, dialValue, stepDial } from '../domain/cardio.ts'
+import { beforeDials, CARDIO_PART, DIALS, dialText, dialValue, stepDial } from '../domain/cardio.ts'
 import {
   addExercises, addRoutine, DAYS, moveItem, orderText, removeItem, removeRoutine, renameRoutine, restoreItem, setItem, setWeekday,
 } from '../domain/edit.ts'
 import { checkName } from '../domain/names.ts'
 import { describe } from '../domain/numbers.ts'
+import { runText, soloText } from '../domain/preset.ts'
 import { withObject } from '../domain/text.ts'
 import { planName, same } from '../domain/today.ts'
 import { unitOf, weightless, type AppState, type Exercise, type RoutineItem } from '../domain/types.ts'
 import { repStep, stepWeight } from '../domain/workout.ts'
 import { newId, type Store } from '../store.ts'
-import { Fold, Line, TextPage, Title } from '../ui/pages.tsx'
+import { Fold, Line, Sheet, StepRow, TextPage, Title } from '../ui/pages.tsx'
 import { Back, Notice, useScreen } from '../ui/parts.tsx'
 import { SortList } from '../ui/SortList.tsx'
 import { ExercisePicker } from './Exercises.tsx'
@@ -23,7 +24,9 @@ const REST: DayPlan = { kind: 'rest' }
 const plans = (state: AppState): DayPlan[] => [...state.routines.map((r): DayPlan => ({ kind: 'routine', routineId: r.id })), RUN, REST]
 const ORDERS = [['cycle', '순서대로'], ['weekly', '요일마다']] as const
 
-export function Routines({ store, onOrder, onRoutine, onNew }: { store: Store; onOrder: () => void; onRoutine: (id: string) => void; onNew: () => void }) {
+export function Routines({ store, onOrder, onRoutine, onNew, onRun, onSolo }: {
+  store: Store; onOrder: () => void; onRoutine: (id: string) => void; onNew: () => void; onRun: () => void; onSolo: () => void
+}) {
   useScreen('routines')
   const { state } = store
   return (
@@ -34,6 +37,9 @@ export function Routines({ store, onOrder, onRoutine, onNew }: { store: Store; o
         <div class="split" />
         {state.routines.map((r) => <Line key={r.id} name={r.name} small={`운동 ${r.items.length}개`} onPress={() => onRoutine(r.id)} />)}
         <button class="add" onClick={onNew}>새 루틴 만들기</button>
+        <div class="split" />
+        <Line name={planName(state, RUN)} small={runText(state)} onPress={onRun} />
+        <Line name={CARDIO_PART} small={soloText(state)} onPress={onSolo} />
       </div>
     </div>
   )
@@ -175,20 +181,9 @@ function ItemSheet({ exercise, item, onChange, onClose }: {
   exercise: Exercise; item: RoutineItem; onChange: (to: Partial<Omit<RoutineItem, 'exerciseId'>>) => void; onClose: () => void
 }) {
   const { sets, reps, weight, rest } = item
-  const row = (name: string, value: number | string | null, unit: string, step: (by: 1 | -1) => void) => (
-    <div>
-      <b>{name}</b>
-      <span>
-        <span class="num">{value ?? '–'}<small> {unit}</small></span>
-        <button aria-label={`${name} 줄이기`} onClick={() => step(-1)}>−</button>
-        <button aria-label={`${name} 늘리기`} onClick={() => step(1)}>+</button>
-      </span>
-    </div>
-  )
-  return <>
-    <div class="outside" onClick={onClose} />
-    <div class="sheet" role="dialog" aria-label={exercise.name}>
-      <h2>{exercise.name}</h2>
+  const row = (name: string, value: number | string | null, unit: string, onStep: (by: 1 | -1) => void) => <StepRow key={name} name={name} value={value} unit={unit} onStep={onStep} />
+  return (
+    <Sheet title={exercise.name} onClose={onClose}>
       {exercise.load === 'cardio' ? beforeDials(exercise).map((dial) => row(DIALS[dial].name, dialText(dial, dialValue(item, dial)), DIALS[dial].unit, (by) => {
         const { reps, incline, speed } = stepDial(exercise, item, dial, by)
         onChange({ reps, incline, speed })
@@ -199,8 +194,8 @@ function ItemSheet({ exercise, item, onChange, onClose }: {
       {row('쉬는 시간', rest, '초', (by) => onChange({ rest: rest + by * 10 }))}
       </>}
       <button class="wide dark" onClick={onClose}>완료</button>
-    </div>
-  </>
+    </Sheet>
+  )
 }
 
 /** 이름을 쓰고 운동을 고르면 만든다. 그 전에 나가면 아무것도 남지 않는다. */

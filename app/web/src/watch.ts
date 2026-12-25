@@ -1,9 +1,9 @@
 // 폰의 운동을 워치에 보내고, 워치에서 한 것을 받아 저장한다. 다 쉬었을 때 누가 알릴지도 정한다.
-import { nextText } from './domain/text.ts'
+import { nextSection, nextText } from './domain/text.ts'
 import type { RecordFile } from './domain/types.ts'
-import { idleOf, workoutForWatch, type WatchBatch } from './domain/watch.ts'
-import { finishTimer } from './domain/workout.ts'
-import type { Native, WatchNative, WatchStatus } from './native.ts'
+import { idleOf, measureNow, workoutForWatch, type WatchBatch } from './domain/watch.ts'
+import { endsBy, finishTimer, type Active, type Timer } from './domain/workout.ts'
+import type { Alarm, Native, WatchNative, WatchStatus } from './native.ts'
 import type { Store } from './store.ts'
 
 const KEPT = 300
@@ -23,10 +23,13 @@ export class WatchLink {
   private acked: string[] = []
   private sent = ''
   private seq = 0
-  private alarms: { [kind in 'rest' | 'timer']?: { endsAt: number | null; body: string } } = {}
+  private alarms: { [kind in 'rest' | 'timer']?: Alarm[] } = {}
   private receiving: Promise<unknown> = Promise.resolve()
   private held = false
   private waiting: WatchBatch[] = []
+  private ending = false
+  /** 시간이 다 돼 워치가 재는 것을 멈췄다. */
+  private over = false
 
   constructor(store: Store, native: Native & WatchNative, now: () => Date) {
     this.store = store
@@ -51,10 +54,11 @@ export class WatchLink {
   }
 
   restart(): void {
-    void this.native.startWatch(this.store.active?.kind ?? 'strength').catch(() => {})
+    const { active } = this.store
+    void this.native.startWatch(active ? measureNow(active) : 'strength').catch(() => {})
   }
 
-  /** 메모를 쓰는 동안에는 워치에서 끝내도 화면을 닫지 않는다. 돌려주는 것을 부르면 미룬 것을 한다. */
+  /** 메모를 쓰는 동안에는 워치에서 끝내거나 시간이 다 돼도 화면을 닫지 않는다. 돌려주는 것을 부르면 미룬 것을 한다. */
   hold(): () => void {
     this.held = true
     return () => {
@@ -62,6 +66,7 @@ export class WatchLink {
       const { waiting } = this
       this.waiting = []
       if (waiting.length > 0) void this.receive(waiting)
+      void this.endIfOver()
     }
   }
 
@@ -83,11 +88,20 @@ export class WatchLink {
         this.waiting = [{ ...batch, events: [end] }]
         return
       }
-      const record = await this.store.finishWorkout(new Date(Math.min(end.at, this.now().getTime())))
+      const record = await this.store.finishWorkout(new Date(Math.min(end.at, this.now().getTime(), this.store.active.overAt ?? Infinity)))
       if (record === 'unsaved') return
       this.onEnd(record)
     }
     this.accept([end.id])
+  }
+
+  /** 시간이 다 된 러닝과 따로 하는 유산소를 그 시각으로 끝낸다. 저장하지 못했으면 저장된 뒤에 다시 온다. */
+  private async endIfOver(): Promise<void> {
+    const at = this.store.active && endsBy(this.store.active)
+    if (at == null || this.held || this.ending) return
+    this.ending = true
+    const record = await this.store.finishWorkout(new Date(at)).finally(() => { this.ending = false })
+    if (record !== 'unsaved') this.onEnd(record)
   }
 
   private accept(ids: string[]): void {
@@ -113,8 +127,11 @@ export class WatchLink {
       this.seq = Math.max(this.seq + 1, this.now().getTime())
       void this.native.sendWatch(JSON.stringify({ seq: this.seq, ...body })).catch(() => {})
     }
-    if (started) this.restart()
+    const over = active?.overAt !== undefined
+    if (started || (active && this.over && !over)) this.restart()
+    this.over = over
     this.setAlarm()
+    void this.endIfOver()
   }
 
   /** 워치가 재고 있으면 워치가 진동한다. 없거나 끊겼으면 폰이 알린다. */
@@ -122,22 +139,40 @@ export class WatchLink {
     const { active, state } = this.store
     const timer = active?.timer
     const exercise = timer && active.exercises.find((e) => e.sets.some((s) => s.id === timer.setId))?.exercise
-    this.alarmFor('timer', timer?.endsAt, exercise ? `${exercise.name} 완료` : '')
+    this.alarmFor('timer', active && timer && exercise && timer.pausedAt === undefined ? endings(active, timer) : [])
     // 버티는 운동 뒤에는 쉰다. 폰이 잠겨 있으면 그때 예약할 수 없으므로 미리 한다.
     const then = active && timer && exercise?.load === 'time' ? finishTimer(active, timer.endsAt) : active
     // 재고 있는 운동이 끝나는 것은 쉬는 시간 알림을 꺼도 알린다.
-    this.alarmFor('rest', (state.restAlarm ?? true) ? then?.rest?.endsAt : undefined, then ? nextText(then) : '')
+    this.alarmFor('rest', then?.rest && (state.restAlarm ?? true) ? [{ endsAt: then.rest.endsAt, body: nextText(then) }] : [])
   }
 
-  private alarmFor(kind: 'rest' | 'timer', at: number | undefined, text: string): void {
-    const endsAt = (this.link !== 'on' && at) || null
-    const body = endsAt ? text : ''
+  private alarmFor(kind: 'rest' | 'timer', list: Alarm[]): void {
+    const next = this.link === 'on' ? [] : list
     const before = this.alarms[kind]
-    if (before && before.endsAt === endsAt && before.body === body) return
-    this.alarms[kind] = { endsAt, body }
-    // 시간이 다 되면 바로 완료로 바뀐다. 그때 막 울리는 알림을 지우지 않는다.
+    if (before && isSame(before, next)) return
+    this.alarms[kind] = next
     const now = this.now().getTime()
-    if (endsAt === null && before?.endsAt && this.store.active && now >= before.endsAt && now < before.endsAt + 5000) return
-    void this.native.setAlarm(kind, endsAt, body).catch(() => {})
+    // 구간이 저절로 넘어갔다. 남은 알림은 이미 맞게 걸려 있고, 막 울리는 것도 지우지 않는다.
+    if (before && next.length > 0 && isSame(before.filter((a) => a.endsAt > now), next)) return
+    // 시간이 다 되면 바로 완료로 바뀐다. 그때 막 울리는 알림을 지우지 않는다.
+    const last = before?.at(-1)?.endsAt
+    if (next.length === 0 && last && (kind === 'timer' || this.store.active) && now >= last && now < last + 5000) return
+    const [first, ...then] = next
+    void this.native.setAlarm(kind, first?.endsAt ?? null, first?.body ?? '', then).catch(() => {})
   }
+}
+
+const isSame = (a: Alarm[], b: Alarm[]) => JSON.stringify(a) === JSON.stringify(b)
+
+/** 재고 있는 것과, 저절로 이어지는 구간들이 끝날 때 알릴 것. */
+function endings(a: Active, timer: Timer): Alarm[] {
+  const { exercise, sets } = a.exercises.find((e) => e.sets.some((s) => s.id === timer.setId))!
+  const following = exercise.load === 'cardio' ? sets.filter((s) => !s.done && s.id !== timer.setId) : []
+  let { endsAt } = timer
+  const list = following.map((s): Alarm => {
+    const alarm = { endsAt, body: nextSection(s) }
+    endsAt += s.reps * 1000
+    return alarm
+  })
+  return [...list, { endsAt, body: `${exercise.name} 완료` }]
 }
