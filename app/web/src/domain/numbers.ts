@@ -4,7 +4,7 @@ import { unitOf, weightless, type AppState, type Exercise, type Plan, type Recor
 export type TodayExercise = { exercise: Exercise; sets: SetNumbers[]; rest: number; rule?: Rule; note?: string }
 
 /** 마지막에 승인한 계획 하나만 본다. 그것을 이미 썼으면 옛 계획으로 돌아가지 않는다. */
-function currentPlan(state: AppState, routineId: string, today: string): Plan | undefined {
+export function currentPlan(state: AppState, routineId: string, today: string): Plan | undefined {
   const latest = state.plans
     .filter((plan) => plan.routineId === routineId && (plan.date ?? today) <= today)
     .sort((a, b) => Date.parse(b.approvedAt) - Date.parse(a.approvedAt))[0]

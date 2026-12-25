@@ -24,8 +24,8 @@ final class WatchModel: NSObject {
     private(set) var cardioOver: (name: String, minutes: Int)?
     private var restOver = false
     private var interrupted = false
-    /// 버티는 운동을 시작하고 자세를 잡는 동안.
-    private var holding = false
+    /// 유산소를 시작하고 3초를 세는 동안.
+    private var counting = false
 
     @ObservationIgnored private var box: WatchBox
     @ObservationIgnored private let recorder = Recorder()
@@ -63,7 +63,7 @@ final class WatchModel: NSObject {
         if resting != nil { return .resting }
         if restOver { return .restOver }
         if workout.timer != nil, let now = workout.now, now.exercise.load == .cardio || now.exercise.id == workout.going?.exercise.id {
-            return holding ? .ready : .going
+            return counting ? .ready : .going
         }
         return draft == nil ? .lifting : .editing
     }
@@ -79,6 +79,7 @@ final class WatchModel: NSObject {
         let hold = workout?.going?.exercise.load == .time
         act { try $0.extendTimer(by: hold ? 10 : 60, now: Date()) }
     }
+    func beginTimer() { act { try $0.beginTimer(now: Date()) } }
     func cancelTimer() { act { try $0.cancelTimer(now: Date()) } }
     func finishTimer() {
         // 직접 마친 것은 알리지 않고 다음으로 간다.
@@ -193,16 +194,16 @@ final class WatchModel: NSObject {
         let before = seenTimer
         seenTimer = timer
         cardioHaptic?.cancel()
-        holding = timer.map { $0.start > Date() } ?? false
+        counting = timer.map { $0.start > Date() } ?? false
         if timer == nil, let before, isDone(before.setId), Date() > before.end.addingTimeInterval(-1) { return cardioEnded(before) }
         guard let timer else { return }
         cardioHaptic = Task { [weak self] in
-            // 자세를 잡고 있으면 화면을 볼 수 없으므로 시작할 때도 진동한다.
+            // 기구에 오르느라 화면을 못 볼 수 있어 시작할 때도 진동한다.
             while timer.start > Date() {
                 try? await Task.sleep(for: .seconds(timer.start.timeIntervalSinceNow), tolerance: .zero)
                 if Task.isCancelled { return }
             }
-            self?.holdStarted(timer)
+            self?.countEnded(timer)
             while timer.end > Date() {
                 try? await Task.sleep(for: .seconds(timer.end.timeIntervalSinceNow), tolerance: .zero)
                 if Task.isCancelled { return }
@@ -215,9 +216,9 @@ final class WatchModel: NSObject {
         workout?.exercises.contains { $0.sets.contains { $0.id == setId && $0.done } } ?? false
     }
 
-    private func holdStarted(_ timer: WatchWorkout.Timer) {
-        guard holding, workout?.timer == timer else { return }
-        holding = false
+    private func countEnded(_ timer: WatchWorkout.Timer) {
+        guard counting, workout?.timer == timer else { return }
+        counting = false
         changed()
         if Date().timeIntervalSince(timer.start) < 2 { WKInterfaceDevice.current().play(.start) }
     }

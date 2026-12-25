@@ -7,7 +7,7 @@ export type ActiveSet = SetNumbers & { id: string; done: boolean; doneAt?: numbe
 export type ActiveExercise = { exercise: Exercise; sets: ActiveSet[]; rest: number; rule?: Rule; note?: string }
 /** 남은 초가 아니라 끝나는 시각(1970년 기준 밀리초)을 담는다. */
 export type Rest = { setId: string; endsAt: number; total: number }
-/** 재고 있는 유산소나 버티는 운동. 화면을 끄거나 앱이 꺼져도 맞게 끝나는 시각을 담는다. 버티는 운동은 자세를 잡을 동안 `startedAt`이 아직 오지 않았다. */
+/** 재고 있는 유산소나 버티는 운동. 화면을 끄거나 앱이 꺼져도 맞게 끝나는 시각을 담는다. 유산소는 3초를 세는 동안 `startedAt`이 아직 오지 않았다. */
 export type Timer = { setId: string; startedAt: number; endsAt: number }
 export type Adjustment = { exerciseId: string; bySetId: string; before: ActiveSet[]; text: string }
 export type Active = {
@@ -159,6 +159,44 @@ export function uncheckSet(a: Active, setId: string): Active {
   return withSets(next, at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, done: false, doneAt: undefined, distance: undefined } : s)))
 }
 
+/** 마지막 세트와 같은 숫자로 하나 더 한다. 유산소는 늘 한 번이다. */
+export function addSet(a: Active, index: number, newId: () => string): Active {
+  const e = a.exercises[index]
+  const last = e?.sets.at(-1)
+  if (!last || e.exercise.load === 'cardio') return a
+  const id = newId()
+  const next = withSets(a, index, (sets) => [...sets, { id, weight: last.weight, reps: last.reps, done: false }])
+  if (a.adjustment?.exerciseId !== e.exercise.id) return next
+  // 자동으로 바뀐 숫자를 되돌리면 더한 세트도 원래 숫자가 된다.
+  const { before } = a.adjustment
+  return { ...next, adjustment: { ...a.adjustment, before: [...before, { ...before.at(-1)!, id }] } }
+}
+
+/** 아직 안 한 세트이고, 재고 있지 않고, 하나뿐이 아닐 때 뺄 수 있다. */
+export function canRemove(a: Active, setId: string): boolean {
+  const at = find(a, setId)
+  if (!at || a.timer?.setId === setId) return false
+  const { sets } = a.exercises[at.exercise]
+  return sets.length > 1 && !sets[at.set].done
+}
+
+export function removeSet(a: Active, setId: string): Active {
+  if (!canRemove(a, setId)) return a
+  const index = find(a, setId)!.exercise
+  const next = withSets(a, index, (sets) => sets.filter((s) => s.id !== setId))
+  if (!isFinished(next.exercises[index])) return next
+  const unfinished = next.exercises.findIndex((e) => !isFinished(e))
+  if (unfinished < 0) return skipRest(next)
+  return index === a.current ? { ...next, current: unfinished } : next
+}
+
+/** 폰에서 뺀 세트를 워치가 이미 마쳤을 때 마친 세트로 되살린다. */
+export function reviveSet(a: Active, exerciseId: string | undefined, set: SetNumbers & { id: string }, at: number): Active {
+  const index = a.exercises.findIndex((e) => e.exercise.id === exerciseId && e.exercise.load !== 'cardio')
+  if (index < 0) return a
+  return withSets(a, index, (sets) => sets.toSpliced(sets.findLastIndex((s) => s.done) + 1, 0, { ...set, done: true, doneAt: at }))
+}
+
 /** 바꾼 값은 아래의 아직 하지 않은 세트에도 이어진다. `only`면 그 세트만 바꾼다. */
 export function setNumbers(a: Active, setId: string, n: SetNumbers, only = false): Active {
   const at = find(a, setId)
@@ -216,20 +254,21 @@ function leaveDistance(a: Active): Active {
     ? { ...a, exercises: a.exercises.map((e) => (awaitsDistance(e) ? { ...e, sets: e.sets.map((s) => ({ ...s, distance: null })) } : e)) } : a
 }
 
-/** 버티는 운동을 시작하면 자세를 잡도록 먼저 이만큼 센다. */
-export const READY = 5000
+/** 유산소를 시작하면 먼저 이만큼 센다. 버티는 운동은 바로 시작한다. */
+export const READY = 3000
 const isHold = (a: Active, setId: string) => a.exercises.some((e) => e.exercise.load === 'time' && e.sets.some((s) => s.id === setId))
 const wholeSeconds = (seconds: number) => Math.max(1, Math.round(seconds))
 
-/** 재기 시작하거나, 재고 있는 것의 끝나는 시각을 바꾼다. 한 번에 하나만 잰다. 버티는 운동은 시작하는 시각까지 당기면 취소한 것이다. */
-export function setTimer(a: Active, setId: string, now: number, endsAt: number): Active {
+/** 재기 시작하거나, 재고 있는 것의 끝나는 시각을 바꾼다. 한 번에 하나만 잰다. 시작하는 시각까지 당기면 취소한 것이다. `startsAt`은 세는 동안 바로 시작한 시각이다. */
+export function setTimer(a: Active, setId: string, now: number, endsAt: number, startsAt = Infinity): Active {
   const at = find(a, setId)
   if (!at || !isTimed(a.exercises[at.exercise].exercise.load) || a.exercises[at.exercise].sets[at.set].done) return a
   if (a.timer && a.timer.setId !== setId) return a
   if (!a.timer && missingField(a.exercises[at.exercise], a.exercises[at.exercise].sets[at.set])) return a
   const hold = isHold(a, setId)
-  const startedAt = a.timer?.startedAt ?? now + (hold ? READY : 0)
-  if (hold && endsAt <= startedAt) return a.timer ? withoutTimer(a) : a
+  // 폰에서 막 취소한 뒤에 워치의 `바로 시작`이 와도 다시 세지 않는다.
+  const startedAt = Math.min(a.timer ? a.timer.startedAt : now + (hold ? 0 : READY), startsAt)
+  if (endsAt <= startedAt) return a.timer ? withoutTimer(a) : a
   const seconds = (endsAt - startedAt) / 1000
   const next = withSets(leaveDistance(a), at.exercise, (sets) => sets.map((s) => (s.id === setId ? { ...s, reps: hold ? wholeSeconds(seconds) : wholeMinutes(seconds) } : s)))
   return { ...(a.timer ? next : { ...skipRest(next), current: at.exercise }), timer: { setId, startedAt, endsAt } }
@@ -237,17 +276,23 @@ export function setTimer(a: Active, setId: string, now: number, endsAt: number):
 
 export function startTimer(a: Active, setId: string, now: number): Active {
   const set = a.exercises.flatMap((e) => e.sets).find((s) => s.id === setId)
-  return set && !a.timer ? setTimer(a, setId, now, now + (isHold(a, setId) ? READY : 0) + set.reps * 1000) : a
+  return set && !a.timer ? setTimer(a, setId, now, now + (isHold(a, setId) ? 0 : READY) + set.reps * 1000) : a
 }
 
-/** 자세를 잡는 동안에만 취소한다. 그 뒤에는 `마치기`로 한 만큼 남긴다. */
+/** 세는 동안 누르면 바로 시작한다. 할 시간은 그대로다. */
+export function beginNow(a: Active, now: number): Active {
+  const { timer } = a
+  return timer && now < timer.startedAt ? setTimer(a, timer.setId, now, timer.endsAt - timer.startedAt + now, now) : a
+}
+
+/** 세는 동안에만 취소한다. 그 뒤에는 `마치기`로 한 만큼 남긴다. */
 export const cancelTimer = (a: Active, now: number): Active => (a.timer && now < a.timer.startedAt ? withoutTimer(a) : a)
 
 const LONGEST = 99 * 60_000
 export function changeTimer(a: Active, seconds: number, now: number): Active {
   const { timer } = a
   if (!timer || timer.endsAt <= now) return a
-  const least = isHold(a, timer.setId) ? Math.max(now, timer.startedAt + 1000) : now
+  const least = Math.max(now, timer.startedAt + 1000)
   return setTimer(a, timer.setId, now, Math.max(least, Math.min(timer.startedAt + LONGEST, timer.endsAt + seconds * 1000)))
 }
 
@@ -288,8 +333,8 @@ export function finishTimer(a: Active, now: number): Active {
   if (!timer) return a
   const at = Math.min(now, timer.endsAt)
   const seconds = (at - timer.startedAt) / 1000
-  if (!isHold(a, timer.setId)) return doneCardio(a, timer.setId, seconds, at)
-  return seconds <= 0 ? withoutTimer(a) : doneSet(a, timer.setId, { weight: null, reps: wholeSeconds(seconds) }, at)
+  if (seconds <= 0) return withoutTimer(a)
+  return !isHold(a, timer.setId) ? doneCardio(a, timer.setId, seconds, at) : doneSet(a, timer.setId, { weight: null, reps: wholeSeconds(seconds) }, at)
 }
 
 export const settleTimer = (a: Active, now: number): Active => (a.timer && a.timer.endsAt <= now ? finishTimer(a, now) : a)

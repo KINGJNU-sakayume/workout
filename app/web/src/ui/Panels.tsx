@@ -157,18 +157,19 @@ export function CardioPanel({ e, editing, blocked, onNumbers, onOpen, onStart, o
   )
 }
 
-export function GoingPanel({ e, timer, now, onEdit, onChange, onFinish, onCancel }: {
-  e: ActiveExercise; timer: Timer; now: number; onEdit: () => void; onChange: (seconds: number) => void; onFinish: () => void; onCancel: () => void
+export function GoingPanel({ e, timer, now, onEdit, onChange, onFinish, onBegin, onCancel }: {
+  e: ActiveExercise; timer: Timer; now: number; onEdit: () => void; onChange: (seconds: number) => void; onFinish: () => void; onBegin: () => void; onCancel: () => void
 }) {
+  // 유산소의 3초. `취소` 말고 어디를 눌러도 바로 시작한다.
   if (now < timer.startedAt) {
     return (
-      <div class="panel work going">
-        <div class="head"><span>준비</span></div>
+      <div class="panel work going" onClick={onBegin}>
+        <div class="head"><span>준비</span><span class="spoken"><button>바로 시작</button></span></div>
         <div>
           <div class="left num time">{Math.ceil((timer.startedAt - now) / 1000)}</div>
-          <div class="then">곧 {Math.round((timer.endsAt - timer.startedAt) / 1000)}초 시작</div>
+          <div class="then">곧 {Math.round((timer.endsAt - timer.startedAt) / 60_000)}분 시작</div>
         </div>
-        <div class="controls single"><button onClick={onCancel}>취소</button></div>
+        <div class="controls single"><button onClick={(e) => { e.stopPropagation(); onCancel() }}>취소</button></div>
       </div>
     )
   }

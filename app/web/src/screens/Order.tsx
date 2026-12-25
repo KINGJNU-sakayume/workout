@@ -11,8 +11,9 @@ export function Order({ a, now, confirming, onSelect, onConfirm, onEnd, onClose 
   useScreen(confirming ? 'end' : 'order')
   const time = useNow(now)
   const sets = a.exercises.flatMap((e) => e.sets)
-  // 끝내면 하고 있는 유산소도 한 시간만큼 저장한다.
-  const done = sets.filter((s) => s.done || s.id === a.timer?.setId).length
+  // 끝내면 하고 있는 유산소도 한 시간만큼 저장한다. 3초를 세는 동안은 아직 한 것이 아니다.
+  const doing = a.timer && time > a.timer.startedAt ? a.timer.setId : undefined
+  const done = sets.filter((s) => s.done || s.id === doing).length
   return (
     <div class="screen order">
       <div class="body">

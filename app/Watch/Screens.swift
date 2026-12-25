@@ -60,17 +60,34 @@ private extension String {
     }
 }
 
-/// 받은 날이 지났으면 `오늘은`이라고 쓰지 않는다.
+/// 오늘 할 것을 크게 보여준다. 받은 날이 지났으면 오늘 것이 아니므로 보여주지 않는다.
 struct IdleScreen: View {
     let idle: WatchSnapshot.Idle?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            if let idle, !idle.title.isEmpty, idle.date == localDate(context.date) {
-                MessageScreen(title: idle.title, note: idle.note)
+            if let idle, let name = idle.name, !name.isEmpty, idle.date == localDate(context.date) {
+                switch idle.state {
+                case "done": word("\(name)\n완료", size: 68, lines: 2, background: .blueDeep)
+                case "rest": word(name, size: 100, background: .restTrack, foreground: .restYellow)
+                default: word(name, size: 100, background: .blue)
+                }
             } else {
                 MessageScreen(title: "폰에서 시작하세요", note: "")
             }
+        }
+    }
+
+    /// 화면 한가운데의 큰 글자. 이름이 길면 줄 수를 지키면서 줄인다.
+    private func word(_ text: String, size: CGFloat, lines: Int = 1, background: Color, foreground: Color = .white) -> some View {
+        WatchCanvas(background: background, top: 22, showsClock: true) { u in
+            Text(text)
+                .font(.system(size: size * u, weight: .heavy))
+                .tracking(-2 * u)
+                .lineLimit(lines)
+                .minimumScaleFactor(0.25)
+                .foregroundStyle(foreground)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -207,7 +224,7 @@ struct RestScreen: View {
 
 }
 
-/// 유산소나 버티는 운동을 하는 중. 버티는 운동은 자세를 잡도록 먼저 5초를 센다.
+/// 유산소나 버티는 운동을 하는 중. 유산소는 먼저 3초를 세고, 그동안 `취소` 말고 어디를 눌러도 바로 시작한다.
 struct GoingScreen: View {
     let model: WatchModel
 
@@ -224,7 +241,7 @@ struct GoingScreen: View {
                             .monospacedDigit()
                             .frame(height: 84 * u)
                     }
-                    Text("곧 \(at.set.reps)초 시작")
+                    Text("곧 \(at.exercise.load.shown(at.set.reps))분 시작")
                         .font(.system(size: 16 * u, weight: .medium))
                         .frame(height: 24 * u)
                         .padding(.top, 6 * u)
@@ -259,6 +276,8 @@ struct GoingScreen: View {
                 }
             }
         }
+        .contentShape(.rect)
+        .onTapGesture { if model.screen == .ready { model.beginTimer() } }
     }
 }
 

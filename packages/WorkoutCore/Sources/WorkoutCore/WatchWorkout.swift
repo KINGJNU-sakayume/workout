@@ -24,6 +24,8 @@ public struct WatchEvent: Codable, Equatable, Sendable {
     public var reps: Int?
     public var incline: Double?
     public var speed: Double?
+    /// 유산소의 3초를 세다가 바로 시작한 시각.
+    public var startsAt: Double?
     public var endsAt: Double?
     public var exerciseId: String?
     public var name: String?
@@ -76,7 +78,7 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         public let total: Int
         public var end: Date { Date(timeIntervalSince1970: endsAt / 1000) }
     }
-    /// 재고 있는 유산소나 버티는 운동. 버티는 운동은 자세를 잡을 동안 `startedAt`이 아직 오지 않았다.
+    /// 재고 있는 유산소나 버티는 운동. 유산소는 3초를 세는 동안 `startedAt`이 아직 오지 않았다.
     public struct Timer: Codable, Equatable, Sendable {
         public let setId: String
         public let startedAt: Double
@@ -156,10 +158,11 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
             if end <= e.at { rest = nil } else { rest?.endsAt = end }
             return
         }
-        guard e.type != .end, let setId = e.setId, let at = find(setId) else { return }
+        guard e.type != .end, let setId = e.setId else { return }
+        guard let at = find(setId) else { return revive(e, setId) }
         guard !exercises[at.exercise].sets[at.set].done else { return }
         if e.type == .timer {
-            if let end = e.endsAt { setTimer(at, now: e.at, endsAt: end) }
+            if let end = e.endsAt { setTimer(at, now: e.at, endsAt: end, startsAt: e.startsAt) }
             return
         }
         guard let reps = e.reps else { return }
@@ -182,18 +185,27 @@ public struct WatchWorkout: Codable, Equatable, Sendable {
         }
     }
 
-    /// 버티는 운동을 시작하면 자세를 잡도록 먼저 세는 시간(밀리초).
-    static let ready = 5000.0
+    /// 폰에서 뺀 세트를 워치가 이미 마쳤으면 마친 세트로 되살린다.
+    private mutating func revive(_ e: WatchEvent, _ setId: String) {
+        guard e.type == .complete, let reps = e.reps,
+              let i = exercises.firstIndex(where: { $0.id == e.exerciseId && $0.load != .cardio }) else { return }
+        let place = (exercises[i].sets.lastIndex(where: \.done) ?? -1) + 1
+        exercises[i].sets.insert(SetEntry(id: setId, weight: e.weight, reps: max(1, reps), done: true), at: place)
+    }
 
-    /// 재기 시작하거나 끝나는 시각을 바꾼다. 한 번에 하나만 잰다. 버티는 운동은 시작하는 시각까지 당기면 취소한 것이다.
-    private mutating func setTimer(_ at: (exercise: Int, set: Int), now: Double, endsAt: Double) {
+    /// 유산소를 시작하면 먼저 세는 시간(밀리초). 버티는 운동은 바로 시작한다.
+    static let ready = 3000.0
+
+    /// 재기 시작하거나 끝나는 시각을 바꾼다. 한 번에 하나만 잰다. 시작하는 시각까지 당기면 취소한 것이다.
+    private mutating func setTimer(_ at: (exercise: Int, set: Int), now: Double, endsAt: Double, startsAt: Double?) {
         let exercise = exercises[at.exercise]
         let set = exercise.sets[at.set]
         let hold = exercise.load == .time
         guard hold || exercise.load == .cardio else { return }
         if let timer, timer.setId != set.id { return }
-        let startedAt = timer?.startedAt ?? now + (hold ? Self.ready : 0)
-        if hold, endsAt <= startedAt { return timer = nil }
+        // 폰에서 막 취소한 뒤의 `바로 시작`이어도 다시 세지 않는다.
+        let startedAt = min(timer?.startedAt ?? now + (hold ? 0 : Self.ready), startsAt ?? .infinity)
+        if endsAt <= startedAt { return timer = nil }
         if timer == nil {
             guard !exercise.isMissing(set) else { return }
             rest = nil

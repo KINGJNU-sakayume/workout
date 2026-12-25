@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { EdgeSwipe } from '../src/ui/swipe.ts'
+import { EdgeSwipe, RowSwipe } from '../src/ui/swipe.ts'
 
 /** 손가락이 지나간 자리를 차례로 준다. 마지막 자리에서 뗀다. */
 function drag(...points: [number, number][]) {
@@ -33,4 +33,21 @@ test('도중에 그만두면 이전으로 가지 않고, 다음 밀기는 새로
   assert.equal(swipe.end(), false)
   swipe.start(8, 400); swipe.move(200, 400)
   assert.equal(swipe.end(), true)
+})
+
+function pull(...points: [number, number][]) {
+  const swipe = new RowSwipe()
+  const [first, ...rest] = points
+  swipe.start(...first)
+  return { shifts: rest.map((p) => swipe.move(...p)), out: swipe.end() }
+}
+
+test('세트 줄은 왼쪽으로 80 넘게 밀고 놓을 때만 빠진다', () => {
+  assert.deepEqual(pull([300, 400], [270, 402], [210, 402]), { shifts: [-30, -90], out: true })
+  assert.equal(pull([300, 400], [240, 400]).out, false)
+  assert.equal(pull([300, 400], [180, 400], [280, 400]).out, false)
+})
+test('세트 줄은 오른쪽으로 밀거나 위아래로 굴리면 움직이지 않는다', () => {
+  assert.deepEqual(pull([100, 400], [250, 400], [0, 400]), { shifts: [0, 0], out: false })
+  assert.deepEqual(pull([300, 400], [295, 430], [100, 430]), { shifts: [0, 0], out: false })
 })

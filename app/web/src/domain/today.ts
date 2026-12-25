@@ -3,7 +3,7 @@ import { isCompleted, type AppState, type RecordFile } from './types.ts'
 
 export const RUN = '러닝'
 export const REST = '휴식'
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
 export const same = (a: DayPlan, b: DayPlan) =>
   a.kind === 'routine' && b.kind === 'routine' ? a.routineId === b.routineId : a.kind === b.kind

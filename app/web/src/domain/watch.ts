@@ -2,7 +2,7 @@
 // 같은 규칙이 packages/WorkoutCore/Sources/WorkoutCore/WatchWorkout.swift에 있다. 둘이 같은지는 watch-cases.json으로 본다.
 import { todayView } from './today.ts'
 import type { AppState, Load, RecordFile, SetNumbers } from './types.ts'
-import { doneCardio, doneSet, isFinished, setNumbers, setTimer, skipRest, type Active } from './workout.ts'
+import { doneCardio, doneSet, isFinished, reviveSet, setNumbers, setTimer, skipRest, type Active } from './workout.ts'
 
 /** 워치에서 한 것 하나. `id`가 같으면 같은 것이다. 시각은 1970년 기준 밀리초다. */
 export type WatchEvent = {
@@ -15,6 +15,8 @@ export type WatchEvent = {
   reps?: number
   incline?: number | null
   speed?: number | null
+  /** 유산소의 3초를 세다가 바로 시작한 시각. */
+  startsAt?: number
   endsAt?: number
   exerciseId?: string
   name?: string
@@ -33,8 +35,9 @@ function change(a: Active, e: WatchEvent): Active {
   const index = a.exercises.findIndex((x) => x.sets.some((s) => s.id === setId))
   const exercise = a.exercises[index]
   const set = exercise?.sets.find((s) => s.id === setId)
+  if (!set && e.type === 'complete' && e.reps !== undefined) return reviveSet(a, e.exerciseId, { id: setId, weight: e.weight ?? null, reps: Math.max(1, e.reps) }, e.at)
   if (!set || set.done) return a
-  if (e.type === 'timer') return e.endsAt === undefined ? a : setTimer(a, setId, e.at, e.endsAt)
+  if (e.type === 'timer') return e.endsAt === undefined ? a : setTimer(a, setId, e.at, e.endsAt, e.startsAt)
   if (e.reps === undefined) return a
   if (exercise.exercise.load === 'cardio') {
     return e.type === 'numbers' ? setNumbers(a, setId, { weight: null, reps: e.reps })
@@ -90,10 +93,13 @@ export function workoutForWatch(a: Active) {
   }
 }
 
-/** 운동 중이 아닐 때 워치에 보일 글. */
-export function idleOf(state: AppState, records: RecordFile[], today: string): { date: string; title: string; note: string } {
+export type WatchIdle = { date: string; title: string; note: string; name?: string; state?: 'ready' | 'rest' | 'done' }
+
+/** 운동 중이 아닐 때 워치에 보일 것. `title`과 `note`는 `name`을 모르는 옛 워치 앱이 쓴다. */
+export function idleOf(state: AppState, records: RecordFile[], today: string): WatchIdle {
   const start = '폰에서 시작하세요'
   if (state.routines.length === 0) return { date: today, title: '', note: start }
   const { plan, name, done } = todayView(state, records, today)
-  return { date: today, title: `오늘은 ${name}`, note: plan.kind !== 'rest' && !done ? start : '' }
+  const now = done ? 'done' : plan.kind === 'rest' ? 'rest' : 'ready'
+  return { date: today, title: `오늘은 ${name}`, note: now === 'ready' ? start : '', name, state: now }
 }

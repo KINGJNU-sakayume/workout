@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { AppState, RecordFile } from '../src/domain/types.ts'
 import { todayView } from '../src/domain/today.ts'
-import { renameRoutine } from '../src/domain/edit.ts'
-import { completeSet, setNumbers, startTimer } from '../src/domain/workout.ts'
+import { renameRoutine, setItem } from '../src/domain/edit.ts'
+import { applyPlans } from '../src/domain/hubPlan.ts'
+import { addSet, completeSet, READY, removeSet, setNumbers, startTimer } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
 import { Store } from '../src/store.ts'
 
@@ -49,7 +50,7 @@ function runFor(store: Store, minutes: number, speed = 9): void {
   const a = store.active!
   const { id } = a.exercises[0].sets[0]
   store.updateActive(startTimer(setNumbers(a, id, { weight: null, reps: minutes * 60, speed }), id, clock.getTime()))
-  clock = new Date(clock.getTime() + minutes * 60_000)
+  clock = new Date(clock.getTime() + READY + minutes * 60_000)
   store.settleTimer()
 }
 async function finished(store: Store): Promise<RecordFile> {
@@ -347,7 +348,7 @@ test('하는 중에 앱이 꺼졌다가 끝난 뒤에 열리면 계획한 시간
   const { id } = store.active!.exercises[0].sets[0]
   store.updateActive(startTimer(setNumbers(store.active!, id, { weight: null, reps: 1200, speed: 8 }), id, clock.getTime()))
   await store.retry()
-  const end = clock.getTime() + 20 * 60_000
+  const end = clock.getTime() + READY + 20 * 60_000
   at(24, 19, 10)
   assert.ok((await open(phone)).active!.timer)
   at(24, 23)
@@ -445,4 +446,78 @@ test('차례가 시작된 날이 없는 예전 파일은 마지막 기록의 다
   assert.equal(savedState(phone).schedule.turnFrom, '2026-12-25')
   at(26, 9)
   assert.equal(todayKind(store), 'routine')
+})
+
+const setsOf = (store: Store, i: number) => store.state.routines[0].items[i].sets
+
+test('운동 중에 바꾼 세트 수는 끝내면 루틴에 이어지고, 바꾸지 않은 운동은 그대로다', async () => {
+  const { phone, store } = await working()
+  const before = store.state.routines[0].items.map((i) => i.sets)
+  let n = 0
+  store.updateActive(addSet(store.active!, 0, () => `new${++n}`))
+  store.updateActive(removeSet(store.active!, store.active!.exercises[1].sets.at(-1)!.id))
+  assert.equal(setsOf(store, 0), before[0], '끝내기 전에는 바꾸지 않는다')
+  doSet(store)
+  await finished(store)
+  assert.deepEqual(store.state.routines[0].items.map((i) => i.sets), before.map((x, i) => (i === 0 ? x + 1 : i === 1 ? x - 1 : x)))
+  await store.retry()
+  assert.equal(JSON.parse(phone.files.state).routines[0].items[0].sets, before[0] + 1)
+})
+
+test('한 것 없이 끝내면 세트 수도 바뀌지 않는다', async () => {
+  const { store } = await working()
+  const before = setsOf(store, 0)
+  store.updateActive(addSet(store.active!, 0, () => 'new'))
+  assert.equal(await store.finishWorkout(), null)
+  assert.equal(setsOf(store, 0), before)
+})
+
+test('기록만 쓰고 꺼졌어도 다시 열면 바꾼 세트 수가 루틴에 이어진다', async () => {
+  const { phone, store } = await working()
+  const before = setsOf(store, 0)
+  store.updateActive(addSet(store.active!, 0, () => 'new'))
+  doSet(store)
+  await store.retry()
+  phone.allowed = 1
+  await store.finishWorkout()
+  assert.ok(phone.files.active && recordNames(phone).length === 1)
+  phone.allowed = Infinity
+  assert.equal(setsOf(await open(phone), 0), before + 1)
+})
+
+/** 승인된 계획을 받는다. 루틴의 첫 운동을 `sets`세트로 정한다. */
+const receivePlan = (store: Store, sets: number) => store.edit((s) => {
+  const [routine] = s.routines
+  const line = (exerciseId: string, count: number) => {
+    const { name, load } = s.exercises.find((e) => e.id === exerciseId)!
+    return { exercise_id: exerciseId, name, load, rest: 90, sets: Array(count).fill({ weight: 20, reps: 10 }) }
+  }
+  const before = routine.items.map((i) => line(i.exerciseId, i.sets))
+  const { state, results } = applyPlans(s, [{ key: `claude:mcp-${sets}`, approvedAt: clock.toISOString(), payload: {
+    routine_id: routine.id, routine_name: routine.name, before, exercises: [line(routine.items[0].exerciseId, sets), ...before.slice(2)],
+  } }])
+  assert.equal(results[0].result, 'applied')
+  return state
+})
+
+test('운동 중에 새 계획을 받았으면 끝내도 그 계획이 정한 세트 수가 남는다', async () => {
+  const { store } = await working()
+  store.updateActive(addSet(store.active!, 0, () => 'new'))
+  receivePlan(store, 5)
+  doSet(store)
+  await finished(store)
+  assert.equal(setsOf(store, 0), 5)
+})
+
+test('받아 둔 계획으로 하다가 바꾼 세트 수는, 루틴의 수를 따로 고쳐 두었어도 이어진다', async () => {
+  at(24, 19)
+  const store = await open(new FakePhone())
+  receivePlan(store, 3)
+  store.edit((s) => setItem(s, 'routine-1', s.routines[0].items[0].exerciseId, { sets: 5 }))
+  store.startWorkout('routine-1')
+  assert.equal(store.active!.exercises[0].sets.length, 3)
+  store.updateActive(addSet(store.active!, 0, () => 'new'))
+  doSet(store)
+  await finished(store)
+  assert.equal(setsOf(store, 0), 4)
 })

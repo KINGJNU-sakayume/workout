@@ -5,6 +5,7 @@ import { isCompleted, type AppState, type RecordFile } from './domain/types.ts'
 import { openFrom } from './domain/calendar.ts'
 import { activityOf, RUN } from './domain/today.ts'
 import { addToRecord, applyWatch, recordOf, type WatchBatch } from './domain/watch.ts'
+import { keepSetCounts } from './domain/edit.ts'
 import { addMemo, finish, localDate, settleTimer, start, startRun, type Active } from './domain/workout.ts'
 import { isActive, isRecord, isState } from './files.ts'
 import type { Native } from './native.ts'
@@ -226,6 +227,7 @@ export class Store {
 
   private settle(record: RecordFile, planId: string | undefined): void {
     const completed = isCompleted(record)
+    if (this.active) this.state = keepSetCounts(this.state, this.active)
     if (completed) this.usePlan(planId)
     if (completed) this.count(record)
     else this.put('state', this.state)

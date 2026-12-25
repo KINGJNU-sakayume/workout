@@ -12,6 +12,8 @@ extension Color {
     static let restTrack = Color(hex: 0x3A3424)
     /// 폰의 남색은 검은 바탕에서 보이지 않아 같은 계열의 밝은 색을 쓴다.
     static let watchBlue = Color(hex: 0x2A6496)
+    /// 화면 전체를 채울 때만 폰의 남색을 쓴다.
+    static let blue = Color(hex: 0x103557)
     static let blueDeep = Color(hex: 0x0A2440)
     static let watchTile = Color(hex: 0x1B242D)
     static let watchButton = Color(hex: 0x26313C)
@@ -34,6 +36,7 @@ func amount(_ value: String, _ unit: String, size: CGFloat, unitSize: CGFloat) -
 struct WatchCanvas<Content: View>: View {
     var background: Color = .black
     var top: CGFloat = 26
+    var showsClock = false
     @ViewBuilder let content: (CGFloat) -> Content
 
     var body: some View {
@@ -47,7 +50,7 @@ struct WatchCanvas<Content: View>: View {
         .foregroundStyle(.white)
         .ignoresSafeArea()
         // 시스템 시계가 운동 이름과 겹친다. 공식 방법이 없어 비공식 설정을 쓴다. 앱스토어에 낼 앱에는 쓰지 않는다.
-        ._statusBarHidden(true)
+        ._statusBarHidden(!showsClock)
     }
 }
 

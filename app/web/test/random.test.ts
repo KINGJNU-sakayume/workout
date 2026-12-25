@@ -12,7 +12,7 @@ import { choices, planName, restView, same, todayView } from '../src/domain/toda
 import { nextText } from '../src/domain/text.ts'
 import { isCompleted, isTimed, type AppState } from '../src/domain/types.ts'
 import {
-  cancelTimer, changeRest, changeTimer, completeSet, finishTimer, goTo, missingField, needsWeight, nextSet, setDistance, setNumbers, skipRest, startTimer, uncheckSet, undoAdjustment,
+  addSet, beginNow, cancelTimer, changeRest, changeTimer, completeSet, finishTimer, goTo, missingField, needsWeight, nextSet, removeSet, setDistance, setNumbers, skipRest, startTimer, uncheckSet, undoAdjustment,
 } from '../src/domain/workout.ts'
 import type { Native } from '../src/native.ts'
 import { Store } from '../src/store.ts'
@@ -84,6 +84,7 @@ async function play(n: number): Promise<void> {
       nextText(active)
       if (active.timer) assert.ok(active.exercises.some((e) => e.sets.some((s) => s.id === active.timer!.setId && !s.done)), '하는 중인 유산소는 마치지 않은 것이다')
       assert.ok(active.exercises[active.current])
+      assert.ok(active.exercises.every((e) => e.sets.length > 0), '세트가 하나는 남는다')
       for (const e of active.exercises) for (const s of e.sets) {
         assert.ok(s.reps >= 1 && Number.isFinite(s.reps))
         if (s.done) assert.ok(!needsWeight(e, s) && !missingField(e, s), '무게나 속도 없이 마친 세트는 없다')
@@ -102,12 +103,13 @@ async function play(n: number): Promise<void> {
       const e = a.exercises[a.current], s = e.sets[nextSet(e)]
       if (s && isTimed(e.exercise.load) && (e.exercise.load === 'cardio' || random() < 0.8)) {
         const ready = missingField(e, s) && random() < 0.8 ? setNumbers(a, s.id, { weight: null, reps: s.reps, incline: 5, speed: 6 }) : a
-        store.updateActive(a.timer?.setId === s.id ? pick([finishTimer(a, clock), changeTimer(a, pick([-60, -10, 10, 60]), clock), cancelTimer(a, clock)]) : startTimer(ready, s.id, clock))
+        store.updateActive(a.timer?.setId === s.id ? pick([finishTimer(a, clock), changeTimer(a, pick([-60, -10, 10, 60]), clock), cancelTimer(a, clock), beginNow(a, clock)]) : startTimer(ready, s.id, clock))
       } else if (s) store.updateActive(completeSet(needsWeight(e, s) && random() < 0.8 ? setNumbers(a, s.id, { weight: 20, reps: s.reps }) : a, s.id, clock))
     },
     uncheck: () => { const a = store.active; const s = a?.exercises.flatMap((e) => e.sets).filter((x) => x.done); if (a && s?.length) store.updateActive(uncheckSet(a, pick(s).id)) },
     jump: () => { const a = store.active; if (a) store.updateActive(goTo(a, Math.floor(random() * (a.exercises.length + 1)))) },
     numbers: () => { const a = store.active; if (a) store.updateActive(setNumbers(a, pick(pick(a.exercises).sets).id, { weight: pick([0, 5, 22.5]), reps: pick([0, 1, 12]) })) },
+    more: () => { const a = store.active; if (a) store.updateActive(random() < 0.5 ? addSet(a, a.current, () => `more-${++made}`) : removeSet(a, pick(pick(a.exercises).sets).id)) },
     rest: () => { const a = store.active; if (a) store.updateActive(pick([changeRest(a, -10, clock), changeRest(a, 10, clock), skipRest(a), undoAdjustment(a)])) },
     memo: () => store.saveMemo(pick(['메모', ' ', '아픔'])),
     finish: () => store.finishWorkout(),

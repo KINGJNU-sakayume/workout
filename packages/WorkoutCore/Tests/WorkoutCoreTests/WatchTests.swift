@@ -15,7 +15,7 @@ private func brief(_ w: WatchWorkout) -> String {
 @Test func 폰의_규칙과_워치의_규칙이_같다() throws {
     let file = try #require(Bundle.module.url(forResource: "watch-cases", withExtension: "json"))
     let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: file))
-    #expect(cases.count == 240)
+    #expect(cases.count == 241)
     for (i, c) in cases.enumerated() { #expect(brief(c.before.applying(c.event)) == c.after, "\(i)번째") }
 }
 
@@ -158,13 +158,13 @@ private func cardio(incline: Double? = 10, reps: Int = 1200) -> WatchWorkout {
     box.receive(snapshot(1, cardio()))
     #expect(box.workout?.now?.cardioText == "10%, 5.0km/h")
     try box.startTimer(now: now)
-    #expect(box.workout?.timer?.end == now.addingTimeInterval(1200))
+    #expect(box.workout?.timer?.end == now.addingTimeInterval(1203))
     try box.extendTimer(by: 60, now: now.addingTimeInterval(30))
-    #expect(box.workout?.timer?.end == now.addingTimeInterval(1260))
+    #expect(box.workout?.timer?.end == now.addingTimeInterval(1263))
     try box.finishTimer(now: now.addingTimeInterval(5000))
     let event = try #require(box.outgoing[0].events.last)
     #expect(event.type == .complete && event.reps == 1260 && event.incline == 10 && event.speed == 5)
-    #expect(event.at == now.addingTimeInterval(1260).timeIntervalSince1970 * 1000)
+    #expect(event.at == now.addingTimeInterval(1263).timeIntervalSince1970 * 1000)
     #expect(box.workout?.timer == nil && box.workout?.rest == nil && box.workout?.now?.exercise.id == "cycle")
 }
 
@@ -172,7 +172,7 @@ private func cardio(incline: Double? = 10, reps: Int = 1200) -> WatchWorkout {
     var box = try WatchBox(directory: folder())
     box.receive(snapshot(1, cardio()))
     try box.startTimer(now: now)
-    try box.end(now: now.addingTimeInterval(720))
+    try box.end(now: now.addingTimeInterval(723))
     #expect(box.outgoing[0].events.map(\.type) == [.timer, .complete, .end])
     #expect(box.outgoing[0].events[1].reps == 720)
 }
@@ -196,22 +196,34 @@ private func cardio(incline: Double? = 10, reps: Int = 1200) -> WatchWorkout {
 
 // 버티는 운동
 
-@Test func 버티는_운동은_5초_뒤에_시작하고_버틴_만큼_적은_뒤_쉰다() throws {
+@Test func 버티는_운동은_바로_시작하고_버틴_만큼_적은_뒤_쉰다() throws {
     var plank = workout()
     plank.exercises[0] = .init(id: "hold", name: "버티기", load: .time, step: 0, rest: 60, rule: nil,
                                sets: (0..<2).map { .init(id: "h\($0)", weight: nil, reps: 30, done: false) })
     var box = try WatchBox(directory: folder())
     box.receive(snapshot(1, plank))
     try box.startTimer(now: now)
-    #expect(box.workout?.timer?.start == now.addingTimeInterval(5) && box.workout?.timer?.end == now.addingTimeInterval(35))
-    try box.finishTimer(now: now.addingTimeInterval(3))
+    #expect(box.workout?.timer?.start == now && box.workout?.timer?.end == now.addingTimeInterval(30))
+    try box.cancelTimer(now: now.addingTimeInterval(1))
+    try box.finishTimer(now: now.addingTimeInterval(22))
+    #expect(box.workout?.exercises[0].sets.map(\.reps) == [22, 30])
+    #expect(box.workout?.timer == nil && box.workout?.rest?.end == now.addingTimeInterval(82))
+}
+
+@Test func 유산소는_3초를_세고_그동안_취소하거나_바로_시작한다() throws {
+    var box = try WatchBox(directory: folder())
+    box.receive(snapshot(1, cardio()))
+    try box.startTimer(now: now)
+    #expect(box.workout?.timer?.start == now.addingTimeInterval(3))
+    try box.finishTimer(now: now.addingTimeInterval(1))
     #expect(box.workout?.exercises[0].sets[0].done == false)
-    try box.cancelTimer(now: now.addingTimeInterval(3))
-    #expect(box.workout?.timer == nil && box.workout?.now?.set.reps == 30)
+    try box.cancelTimer(now: now.addingTimeInterval(1))
+    #expect(box.workout?.timer == nil && box.workout?.now?.set.reps == 1200)
 
     try box.startTimer(now: now)
-    try box.cancelTimer(now: now.addingTimeInterval(6))
-    try box.finishTimer(now: now.addingTimeInterval(27))
-    #expect(box.workout?.exercises[0].sets.map(\.reps) == [22, 30])
-    #expect(box.workout?.timer == nil && box.workout?.rest?.end == now.addingTimeInterval(87))
+    try box.beginTimer(now: now.addingTimeInterval(1))
+    #expect(box.workout?.timer?.start == now.addingTimeInterval(1) && box.workout?.timer?.end == now.addingTimeInterval(1201))
+    let count = box.outgoing[0].events.count
+    try box.beginTimer(now: now.addingTimeInterval(2))
+    #expect(box.outgoing[0].events.count == count)
 }

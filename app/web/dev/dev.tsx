@@ -97,14 +97,14 @@ switch (scene) {
     state.schedule = { ...state.schedule, nextSlotId: 'slot-2', countedRecordIds: records.map((r) => r.id), ...(scene === 'rest-run' && { overrides: { '2026-12-23': { kind: 'rest' } } }) }
     break
   }
-  case 'cardio-incline': case 'cardio-first': case 'cardio-going': case 'cardio-going-edit': case 'cardio-order': case 'cardio-distance': case 'cardio-last': case 'cardio-share': case 'cardio-finished': {
+  case 'cardio-incline': case 'cardio-ready': case 'cardio-first': case 'cardio-going': case 'cardio-going-edit': case 'cardio-order': case 'cardio-distance': case 'cardio-last': case 'cardio-share': case 'cardio-finished': {
     // 근력운동 앞에 사이클, 뒤에 인클라인 걷기.
     withWarmup(scene === 'cardio-first')
     const distance = scene === 'cardio-distance'
     clock = at('19:12:42')
     active = begin(lower.id, distance ? 312 : scene === 'cardio-going' ? 3082 : 2890)
     const [cycle] = active.exercises[0].sets
-    active = finishTimer(startTimer(active, cycle.id, now().getTime() - 312_000), now().getTime() - 12_000)
+    active = finishTimer(startTimer(active, cycle.id, now().getTime() - 315_000), now().getTime() - 12_000)
     if (distance) break
     active = { ...active, exercises: active.exercises.map((e, i) => (i === 0 ? { ...e, sets: [{ ...e.sets[0], distance: 2 }] } : e)), current: 1 }
     active = squats(active)
@@ -112,7 +112,7 @@ switch (scene) {
     active = skipRest(active)
     const walk = active.exercises[6].sets[0]
     if (scene === 'cardio-incline' || scene === 'cardio-first') break
-    active = startTimer(active, walk.id, now().getTime() - 192_000)
+    active = startTimer(active, walk.id, now().getTime() - (scene === 'cardio-ready' ? 500 : 195_000))
     if (scene === 'cardio-going-edit') presses = ['고치기']
     if (scene === 'cardio-order') options = { opened: 'order' }
     if (scene === 'cardio-share') {
@@ -159,7 +159,7 @@ switch (scene) {
     presses = ['줄 1']
     break
   }
-  case 'hold-start': case 'hold-ready': case 'hold-going': case 'hold-rest': {
+  case 'hold-start': case 'hold-going': case 'hold-rest': {
     state.exercises = [...state.exercises, { id: 'hold', name: '플랭크', part: '복근', load: 'time', step: 0 }]
     state.routines = state.routines.map((r) => (r.id === upper.id ? { ...r, items: [...r.items, { exerciseId: 'hold', sets: 3, reps: 30, weight: null, rest: 60 }] } : r))
     records.push(record('2026-12-19', { routineId: upper.id, routineName: upper.name, exercises: [{ exerciseId: 'hold', name: '플랭크', load: 'time', sets: [30, 30, 30].map((reps) => ({ id: newId(), weight: null, reps })) }] }))
@@ -169,7 +169,6 @@ switch (scene) {
     while (active.current < last) active = complete(active)
     active = skipRest(active)
     const { id } = active.exercises[last].sets[0]
-    if (scene === 'hold-ready') active = startTimer(active, id, now().getTime() - 2000)
     if (scene === 'hold-going') active = startTimer(active, id, now().getTime() - 17_000)
     if (scene === 'hold-rest') active = finishTimer(startTimer(active, id, now().getTime() - 38_000), now().getTime())
     break

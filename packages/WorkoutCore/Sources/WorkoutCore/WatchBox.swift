@@ -6,6 +6,10 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
         public let date: String
         public let title: String
         public let note: String
+        /// 오늘 할 것의 이름. 옛 폰 앱이 보낸 것에는 없다.
+        public var name: String?
+        /// ready, rest, done. 모르는 값이 와도 운동을 받을 수 있게 글자로 둔다.
+        public var state: String?
     }
     /// 클수록 새것이다.
     public let seq: Double
@@ -103,7 +107,7 @@ public struct WatchBox: Sendable {
         guard let at = workout?.now, at.exercise.load.isTimed, !at.needsPhone, workout?.timer == nil else { return }
         try add(.timer, now) {
             $0.setId = at.set.id
-            $0.endsAt = $0.at + (at.exercise.load == .time ? WatchWorkout.ready : 0) + Double(at.set.reps) * 1000
+            $0.endsAt = $0.at + (at.exercise.load == .cardio ? WatchWorkout.ready : 0) + Double(at.set.reps) * 1000
         }
     }
 
@@ -115,7 +119,17 @@ public struct WatchBox: Sendable {
         }
     }
 
-    /// 자세를 잡는 동안에만 취소한다.
+    /// 세는 동안 누르면 바로 시작한다. 할 시간은 그대로다.
+    public mutating func beginTimer(now: Date) throws {
+        guard let timer = workout?.timer, now < timer.start else { return }
+        try add(.timer, now) {
+            $0.setId = timer.setId
+            $0.startsAt = $0.at
+            $0.endsAt = $0.at + timer.endsAt - timer.startedAt
+        }
+    }
+
+    /// 세는 동안에만 취소한다.
     public mutating func cancelTimer(now: Date) throws {
         guard let timer = workout?.timer, now < timer.start else { return }
         try add(.timer, now) {
@@ -129,7 +143,7 @@ public struct WatchBox: Sendable {
         guard let timer = workout?.timer, let at = workout?.going else { return }
         let end = min(now, timer.end)
         let hold = at.exercise.load == .time
-        guard !hold || end > timer.start else { return }
+        guard end > timer.start else { return }
         try add(.complete, end) {
             $0.setId = timer.setId
             let seconds = ($0.at - timer.startedAt) / 1000

@@ -1,4 +1,5 @@
 import HealthKit
+import os
 import UIKit
 import WatchConnectivity
 import WebKit
@@ -10,6 +11,8 @@ final class PhoneLink: NSObject {
     static let shared = PhoneLink()
 
     private let health = HKHealthStore()
+    /// 운동 내용은 남기지 않는다.
+    private let log = Logger(subsystem: "com.kingjnu.workout", category: "watch")
     private weak var web: WKWebView?
     private var latest: String?
     private var recording = false
@@ -23,6 +26,9 @@ final class PhoneLink: NSObject {
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { PhoneLink.shared.sendLatest() }
+        }
     }
 
     /// 웹 화면이 다시 열릴 때마다 불린다.
@@ -52,11 +58,19 @@ final class PhoneLink: NSObject {
     }
 
     private func sendLatest() {
-        guard WCSession.isSupported(), let latest, WCSession.default.activationState == .activated else { return }
+        guard WCSession.isSupported(), let latest else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return log.notice("아직 연결을 준비하는 중") }
         let message = ["snapshot": latest]
         // 끊겨 있으면 마지막 것이 나중에 간다.
-        try? WCSession.default.updateApplicationContext(message)
-        guard WCSession.default.isReachable else { return }
+        do {
+            try session.updateApplicationContext(message)
+            log.notice("보냄 \(self.state, privacy: .public)")
+        } catch {
+            // 워치 앱이 생기거나 앱을 다시 볼 때 또 보낸다.
+            log.error("보내지 못함 \(self.state, privacy: .public) \(error.localizedDescription, privacy: .public)")
+        }
+        guard session.isReachable else { return }
         let background = BackgroundTime()
         WCSession.default.sendMessage(message) { @Sendable reply in
             let status = WatchReport(reply)
@@ -72,6 +86,11 @@ final class PhoneLink: NSObject {
                 background.end()
             }
         }
+    }
+
+    private var state: String {
+        let session = WCSession.default
+        return "paired=\(session.isPaired) installed=\(session.isWatchAppInstalled) reachable=\(session.isReachable)"
     }
 
     private func note(_ status: WatchReport) {

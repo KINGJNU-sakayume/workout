@@ -41,6 +41,44 @@ export class EdgeSwipe {
   }
 }
 
+/** 세트 줄을 왼쪽으로 밀어 빼기. 위아래로 굴리는 것과, 오른쪽으로 미는 이전으로 가기는 건드리지 않는다. */
+export class RowSwipe {
+  private from: { x: number; y: number } | null = null
+  private sideways = false
+  private shift = 0
+
+  start(x: number, y: number): void {
+    this.cancel()
+    this.from = { x, y }
+  }
+
+  /** 줄을 옮길 만큼. 왼쪽이면 음수이고 오른쪽으로는 가지 않는다. */
+  move(x: number, y: number): number {
+    if (!this.from) return 0
+    const dx = x - this.from.x, dy = Math.abs(y - this.from.y)
+    if (!this.sideways) {
+      if (Math.max(Math.abs(dx), dy) < SLOP) return 0
+      if (-dx <= dy) { this.cancel(); return 0 }
+      this.sideways = true
+    }
+    return this.shift = Math.min(0, dx)
+  }
+
+  get swiping(): boolean { return this.sideways }
+
+  end(): boolean {
+    const far = this.shift <= -FAR
+    this.cancel()
+    return far
+  }
+
+  cancel(): void {
+    this.from = null
+    this.sideways = false
+    this.shift = 0
+  }
+}
+
 /** 열린 시트가 있으면 그것을 닫고, 없으면 화면이 손가락을 따라온다. 돌아갈 곳이 없는 화면은 그대로 있다. */
 export function listenForSwipe(): void {
   const swipe = new EdgeSwipe()

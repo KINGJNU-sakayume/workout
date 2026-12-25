@@ -8,6 +8,8 @@ export type Day = {
   when: 'past' | 'today' | 'ahead'
   /** 한 것의 그때 이름. */
   done: string[]
+  /** 지났는데 한 것이 없는 날. 보여주기만 하고 기록이나 차례에는 넣지 않는다. */
+  rest?: true
   /** 할 것. */
   plan?: DayPlan
   /** 누르면 여는 것. */
@@ -15,6 +17,8 @@ export type Day = {
 }
 
 const AHEAD = 7
+/** 이날부터 빈 날을 휴식으로 보여준다. 그 전에는 기록이 없어 쉬었는지 알 수 없다. */
+const REST_FROM = '2026-12-01'
 const DAY = 86_400_000
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10)
 export const addDays = (date: string, days: number) => iso(Date.parse(date) + days * DAY)
@@ -32,7 +36,7 @@ export function openFrom(state: AppState, records: RecordFile[], today: string):
   return done || resting ? addDays(today, 1) : today
 }
 
-/** 한 달을 월요일부터 한 주씩. 다른 달의 칸은 null이다. */
+/** 한 달을 일요일부터 한 주씩. 다른 달의 칸은 null이다. */
 export function monthDays(state: AppState, records: RecordFile[], today: string, month: string): (Day | null)[][] {
   const from = openFrom(state, records, today)
   const last = addDays(today, AHEAD)
@@ -43,12 +47,13 @@ export function monthDays(state: AppState, records: RecordFile[], today: string,
     const done = [...new Set(own.filter(isCompleted).map((r) => (r.kind === 'run' ? RUN : r.routineName ?? '')))]
     const plan = plans.get(date)
     const opens = plan ? 'choices' as const : own.some(hasDetail) ? 'records' as const : undefined
-    return { date, when: date === today ? 'today' : date < today ? 'past' : 'ahead', done, ...(plan && { plan }), ...(opens && { opens }) }
+    return { date, when: date === today ? 'today' : date < today ? 'past' : 'ahead', done,
+      ...(done.length === 0 && date >= REST_FROM && date < today && { rest: true as const }), ...(plan && { plan }), ...(opens && { opens }) }
   }
 
   const first = Date.parse(`${month}-01`)
   const next = Date.parse(`${shiftMonth(month, 1)}-01`)
-  const cells: (Day | null)[] = Array(new Date(first).getUTCDay() === 0 ? 6 : new Date(first).getUTCDay() - 1).fill(null)
+  const cells: (Day | null)[] = Array(new Date(first).getUTCDay()).fill(null)
   for (let time = first; time < next; time += DAY) cells.push(day(iso(time)))
   while (cells.length % 7) cells.push(null)
   return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7))

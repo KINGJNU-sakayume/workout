@@ -23,12 +23,12 @@ const record = (date: string, activity: Activity, name = '그때', over: Partial
 const memo = { id: 'm', exerciseId: 'e', name: '운동', afterSet: 0, weight: null, reps: null, text: '메모' }
 const day = (weeks: (Day | null)[][], date: string) => weeks.flat().find((d) => d?.date === date)!
 
-test('달은 월요일부터 나누고 다른 달의 칸은 비운다', () => {
+test('달은 일요일부터 나누고 다른 달의 칸은 비운다', () => {
   const weeks = monthDays(state(), [], today, '2026-12')
   assert.equal(weeks.length, 5)
   assert.deepEqual(weeks.map((w) => w.length), [7, 7, 7, 7, 7])
-  assert.deepEqual(weeks[0].map((d) => d?.date.slice(8)), [undefined, '01', '02', '03', '04', '05', '06'])
-  assert.deepEqual(weeks[4].map((d) => d?.date.slice(8)), ['28', '29', '30', '31', undefined, undefined, undefined])
+  assert.deepEqual(weeks[0].map((d) => d?.date.slice(8)), [undefined, undefined, '01', '02', '03', '04', '05'])
+  assert.deepEqual(weeks[4].map((d) => d?.date.slice(8)), ['27', '28', '29', '30', '31', undefined, undefined])
   assert.equal(monthDays(state(), [], today, '2026-08').length, 6)
 })
 
@@ -40,7 +40,7 @@ test('앞뒤 달로 해를 넘긴다', () => {
 test('지난날은 한 것만, 앞날은 7일 뒤까지만 채운다', () => {
   const weeks = monthDays(state(), [record('2026-12-19', r('r0'), '옛이름')], today, '2026-12')
   assert.deepEqual(day(weeks, '2026-12-19'), { date: '2026-12-19', when: 'past', done: ['옛이름'], opens: 'records' })
-  assert.deepEqual(day(weeks, '2026-12-20'), { date: '2026-12-20', when: 'past', done: [] })
+  assert.deepEqual(day(weeks, '2026-12-20'), { date: '2026-12-20', when: 'past', done: [], rest: true })
   assert.deepEqual(day(weeks, today), { date: today, when: 'today', done: [], plan: r('r1'), opens: 'choices' })
   assert.deepEqual(day(weeks, '2026-12-30').plan, r('r0'))
   assert.deepEqual(day(weeks, '2026-12-31'), { date: '2026-12-31', when: 'ahead', done: [] })
@@ -78,10 +78,16 @@ test('숫자가 없는 러닝만 한 날은 열 것이 없다', () => {
 
 test('메모만 남긴 날은 한 날로 치지 않지만 메모는 볼 수 있다', () => {
   const only = record('2026-12-19', r('r0'), '상체', { exercises: [], memos: [memo] })
-  assert.deepEqual(day(monthDays(state(), [only], today, '2026-12'), '2026-12-19'), { date: '2026-12-19', when: 'past', done: [], opens: 'records' })
+  assert.deepEqual(day(monthDays(state(), [only], today, '2026-12'), '2026-12-19'), { date: '2026-12-19', when: 'past', done: [], rest: true, opens: 'records' })
 })
 
 test('고를 수 있는 것은 순서대로, 순서에 없는 루틴, 휴식이다', () => {
   assert.deepEqual(dayChoices(state()).map((p) => planName(state(), p)), ['상체', '러닝', '하체', '어깨', '휴식'])
   assert.deepEqual(dayChoices(state({ slots: [], nextSlotId: null })).map((p) => planName(state(), p)), ['상체', '하체', '어깨', '러닝', '휴식'])
+})
+
+test('12월 1일부터 어제까지 한 것이 없는 날만 휴식으로 보여준다', () => {
+  const rested = (month: string) => monthDays(state(), [record('2026-12-02', r('r0'))], '2026-12-04', month).flat().filter((d) => d?.rest).map((d) => d!.date)
+  assert.deepEqual(rested('2026-11'), [])
+  assert.deepEqual(rested('2026-12'), ['2026-12-01', '2026-12-03'])
 })

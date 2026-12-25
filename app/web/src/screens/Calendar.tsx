@@ -1,7 +1,6 @@
 import { Fragment } from 'preact'
 import { dayChoices, monthDays, shiftMonth, type Day } from '../domain/calendar.ts'
-import { DAYS } from '../domain/edit.ts'
-import { planName, same } from '../domain/today.ts'
+import { planName, REST, same, WEEKDAYS } from '../domain/today.ts'
 import type { Store } from '../store.ts'
 import { useScreen } from '../ui/parts.tsx'
 
@@ -26,7 +25,7 @@ export function Calendar({ store, view, onView, onDay }: Props) {
           <button aria-label="다음 달" onClick={() => onView({ month: shiftMonth(view.month, 1) })}><Arrow d="M2 2l6 6-6 6" /></button>
         </span>
       </div>
-      <div class="week-names">{DAYS.map((name) => <span key={name}>{name}</span>)}</div>
+      <div class="week-names">{WEEKDAYS.map((name) => <span key={name}>{name}</span>)}</div>
       <div class="scroll">
         {weeks.map((week, i) => {
           const selected = week.find((d) => d?.opens === 'choices' && d.date === view.selected)
@@ -59,13 +58,14 @@ const Arrow = ({ d }: { d: string }) => (
 
 function Cell({ day, name, selected, onPress }: { day: Day; name?: string; selected: boolean; onPress: () => void }) {
   const number = Number(day.date.slice(8))
-  const said = [`${number}일`, day.done.length > 0 && `${day.done.join(', ')} 했음`, name && `${name} ${day.when === 'today' ? '오늘' : '예정'}`]
+  const said = [`${number}일`, day.rest && REST, day.done.length > 0 && `${day.done.join(', ')} 했음`, name && `${name} ${day.when === 'today' ? '오늘' : '예정'}`]
   const label = (text: string, done: boolean) => <span key={`${done}${text}`} class={[done && 'did', text.length > 3 && 'long'].filter(Boolean).join(' ')}>{text}</span>
   return (
     <button class={`day is-${day.when}${selected ? ' selected' : ''}`} disabled={!day.opens} aria-expanded={day.opens === 'choices' ? selected : undefined}
       aria-label={said.filter(Boolean).join(' ')} onClick={onPress}>
       <b class="num">{number}</b>
       {day.done.map((text) => label(text, true))}
+      {day.rest && label(REST, false)}
       {name && label(name, false)}
     </button>
   )

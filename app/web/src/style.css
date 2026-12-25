@@ -115,6 +115,12 @@ h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 700; letter-spa
 
 .row { flex-shrink: 0; width: 100%; display: grid; grid-template-columns: 48px 84px 1fr auto; align-items: center; height: 60px; padding: 0 16px 0 4px;
   border: 2px solid var(--line); border-radius: 16px; color: var(--muted); text-align: left }
+.removable { position: relative; flex-shrink: 0; touch-action: pan-y }
+.removable .slide { position: relative; border-radius: 16px; background: var(--ground) }
+.removable .still { transition: transform 0.15s }
+.removable .out { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 20px; border-radius: 16px; background: var(--ink); color: #FFFFFF; font-size: 18px; font-weight: 700 }
+.more { flex-shrink: 0; display: flex; align-items: center; height: 52px; padding: 0 16px 0 6px; color: var(--link); font-size: 17px; font-weight: 600; text-align: left }
+.more i { width: 48px; display: flex; justify-content: center }
 .row.two { grid-template-columns: 48px 1fr auto }
 .row .num { font-size: 27px; font-weight: 600; white-space: nowrap }
 .row .num span { font-size: 15px; font-weight: 500 }

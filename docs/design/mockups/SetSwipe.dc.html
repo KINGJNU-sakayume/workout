@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>세트 추가와 빼기: 시안 라</title>
+</head>
+<body style="margin:0;background:#CBD4DC;font-family:'IBM Plex Sans KR',sans-serif">
+<style>
+.wrap{display:grid;grid-template-columns:393px;gap:12px;padding:1rem 0}
+.ph{width:393px;height:852px;background:#FBF9FA;color:#142130;border-radius:44px;overflow:hidden;display:flex;flex-direction:column;border:2px solid #C6CCD3;box-sizing:border-box;line-height:1.3;user-select:none}
+.ph button{all:unset;cursor:pointer;box-sizing:border-box}
+.ph button:focus-visible{outline:3px solid #2A6496}
+.bd{flex:1;padding:44px 24px 0}
+.sl{position:relative;margin-top:6px;border-radius:16px;overflow:hidden}
+.un{position:absolute;inset:0;background:#142130;color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:22px;font-size:18px;font-weight:700;border-radius:16px}
+.rw{position:relative;display:grid;grid-template-columns:44px 84px 1fr auto;align-items:center;height:60px;padding:0 16px 0 8px;border:2px solid #C6CCD3;border-radius:16px;color:#5A6875;background:#FBF9FA;box-sizing:border-box;font-size:25px;font-weight:600;touch-action:pan-y}
+.rw small{font-size:15px}.rw b{font-size:18px}.rw i{width:28px;height:28px;border:2.5px solid currentColor;border-radius:50%;box-sizing:border-box}
+.mi{width:28px;height:28px;border-radius:50%;background:#142130;color:#fff;text-align:center;line-height:26px;font-size:24px}
+.pn{height:352px;border-radius:32px 32px 0 0;padding:22px 24px 28px;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;color:#fff;background:#103557}
+.st{display:inline-block;width:64px;height:48px;line-height:48px;border-radius:14px;background:#0A2440;font-size:26px}
+</style>
+<div class="wrap" id="w"></div>
+<div aria-live="polite" aria-atomic="true" id="say" class="sr-only"></div>
+<script>
+const names={d:'라. 밀어서 빼기',e:'마. 손잡이 끌기',f:'바. 누르면 편집'};
+const n={d:3,e:3,f:3};let edit=false;
+const W=document.getElementById('w');
+function rows(k){let h='';for(let i=0;i<n[k];i++){const done=i===0,now=i===1;
+ const s=done?'background:#E4E6EA;border-color:#E4E6EA':now?'background:#103557;border-color:#103557;color:#fff':'';
+ const can=!done&&n[k]>2;
+ const lead=k==='f'&&edit&&can?`<button class="mi" style="${now?'background:#fff;color:#103557':''}" data-act="rm" data-k="f" aria-label="${i+1}세트 빼기">−</button>`:`<i style="${done?'background:#142130;border-color:#142130':''}"></i>`;
+ h+=`<div class="sl">${k==='d'&&can?'<div class="un">빼기</div>':''}<div class="rw" ${k==='d'&&can?'data-swipe="1"':''} style="${s}">${lead}<span>${done?45:40} <small>kg</small></span><span>${done?8:10} <small>회</small></span><b>${done?'완료':now?'지금':'예정'}</b></div></div>`}return h}
+function phone(k){
+ const plus=k==='d'||(k==='f'&&edit)?`<button data-act="add" data-k="${k}" aria-label="세트 추가" style="display:grid;grid-template-columns:44px 1fr;align-items:center;height:56px;width:100%;padding-left:10px;color:#2A6496;font-size:17px;font-weight:600"><span style="font-size:32px;font-weight:500;width:28px;text-align:center">+</span>${k==='f'?'세트 추가':'한 세트 더'}</button>`:'';
+ const grip=k==='e'?`<div data-grip="1" role="slider" tabindex="0" aria-label="세트 수" aria-valuemin="2" aria-valuemax="5" aria-valuenow="${n.e}" style="height:52px;display:flex;align-items:center;justify-content:center;gap:12px;cursor:ns-resize;touch-action:none;color:#5A6875;font-size:15px;font-weight:600"><span style="width:44px;height:5px;border-radius:3px;background:#8494A3"></span>${n.e}세트</div>`:'';
+ const link=(t,a)=>`<button ${a} style="color:#2A6496;font-weight:600;height:44px;line-height:44px;padding-left:16px">${t}</button>`;
+ return `<div><p style="font-size:14px;font-weight:500;margin:0 0 8px">${names[k]}</p><div class="ph"><div class="bd"><div style="display:flex;justify-content:space-between;font-size:16px;font-weight:600"><span>하체 2/5</span><span>14:06</span></div>
+ <div style="font-size:30px;font-weight:700;margin-top:28px">레그 프레스</div>
+ <div style="display:flex;justify-content:space-between;align-items:center;font-size:15px;color:#5A6875;min-height:44px"><span>지난번 40kg 12, 12, 12회</span><span>${k==='f'?link(edit?'완료':'세트','data-act="edit" aria-label="세트 편집"'):''}${k==='f'&&edit?'':link('메모','aria-label="메모"')}</span></div>${rows(k)}${plus}${grip}</div>
+ <div class="pn"><div style="display:flex;justify-content:space-between;font-size:17px;font-weight:600"><span>2세트</span><span style="font-weight:500">끝나면 90초 쉬기</span></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;text-align:center">${[['40','kg'],['10','회']].map(x=>`<div><div style="font-size:18px;font-weight:600"><span style="font-size:70px;line-height:76px;font-weight:700">${x[0]}</span> ${x[1]}</div><span class="st">−</span> <span class="st">+</span></div>`).join('')}</div>
+ <div style="height:72px;line-height:72px;border-radius:22px;background:#fff;color:#0A2440;text-align:center;font-size:22px;font-weight:700">세트 완료</div></div></div></div>`}
+function draw(){W.innerHTML=['d'].map(phone).join('')}
+function set(k,v){n[k]=Math.max(2,Math.min(5,v));draw();document.getElementById('say').textContent=n[k]+'세트'}
+W.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(a==='edit'){edit=!edit;draw()}else set(b.dataset.k,n[b.dataset.k]+(a==='add'?1:-1))});
+let g=null;
+W.addEventListener('pointerdown',e=>{const s=e.target.closest('[data-swipe]'),r=e.target.closest('[data-grip]');if(s)g={s,x:e.clientX,d:0};else if(r)g={y:e.clientY,from:n.e};if(g)e.preventDefault()});
+addEventListener('pointermove',e=>{if(!g)return;if(g.s){g.d=Math.min(0,(e.clientX-g.x));g.s.style.transform=`translateX(${g.d}px)`}else{const v=Math.max(2,Math.min(5,g.from+Math.round((e.clientY-g.y)/36)));if(v!==n.e)set('e',v)}});
+function up(){if(!g)return;const q=g;g=null;if(q.s){if(q.d<-110)set('d',n.d-1);else q.s.style.transform=''}}
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+W.addEventListener('keydown',e=>{if(!e.target.closest('[data-grip]'))return;const v=e.key==='ArrowUp'?1:e.key==='ArrowDown'?-1:0;if(v){e.preventDefault();set('e',n.e+v);document.querySelector('[data-grip]').focus()}});
+draw();
+</script>
+</body>
+</html>

@@ -1,9 +1,10 @@
 // 루틴, 순서, 운동을 고치는 규칙. 받은 상태는 그대로 두고 새 상태를 돌려준다.
 import { addSlot, deleteRoutine, type DayPlan } from '../../../../packages/schedule/src/schedule.ts'
 import { CARDIO_PART, cardioNumbers } from './cardio.ts'
-import { lastSets } from './numbers.ts'
+import { currentPlan, lastSets } from './numbers.ts'
 import { planName } from './today.ts'
 import type { AppState, Exercise, RecordFile, RoutineItem } from './types.ts'
+import type { Active } from './workout.ts'
 
 /** 운동의 부위. 루틴의 이름과는 상관없다. */
 export const PARTS = ['가슴', '등', '어깨', '팔', '하체', '복근']
@@ -62,6 +63,17 @@ export function moveItem(state: AppState, routineId: string, exerciseId: string,
     const moved = items.filter((i) => i.exerciseId === exerciseId)
     return items.filter((i) => i.exerciseId !== exerciseId).toSpliced(toIndex, 0, ...moved)
   })
+}
+
+/** 운동 중에 세트를 더하거나 뺀 운동은 다음번에도 그 수로 한다. 시작할 때의 수는 `planned`에 있다. 운동 중에 받은 새 계획이 정한 운동은 그 계획을 따른다. */
+export function keepSetCounts(state: AppState, { routineId, planId, date, exercises, planned }: Active): AppState {
+  const latest = currentPlan(state, routineId, date)
+  const received = latest?.id === planId ? undefined : latest
+  return exercises.reduce((next, { exercise, sets }) => {
+    if (received?.exercises.some((e) => e.exerciseId === exercise.id)) return next
+    const before = planned?.find((p) => p.exerciseId === exercise.id)
+    return before && before.sets.length !== sets.length ? setItem(next, routineId, exercise.id, { sets: sets.length }) : next
+  }, state)
 }
 
 /** 0kg은 빈 무게와 구분되지 않으므로 그 아래로는 내리지 않는다. */

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>워치: 운동 중이 아닐 때</title>
+</head>
+<body style="margin:40px;background:#CBD4DC;font-family:-apple-system,sans-serif">
+<style>
+.g{display:grid;grid-template-columns:repeat(3,286px);gap:40px;padding:1rem 0;justify-items:center}
+.g p{margin:0;font-size:13px;text-align:center;color:#142130}
+.w{width:286px;height:344px;box-sizing:border-box;padding:14px;border-radius:78px;background:#2A3642}
+.s{position:relative;width:258px;height:316px;border-radius:64px;overflow:hidden;font-family:-apple-system,'Apple SD Gothic Neo',sans-serif;font-weight:800;line-height:1.1;letter-spacing:-2px;white-space:nowrap}
+.t{position:absolute;z-index:1;top:24px;right:36px;font-size:17px;font-weight:600;letter-spacing:0}
+.c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+</style>
+<div class="g" id="g"></div>
+<script>
+const navy='#103557',deep='#0A2440',dim='#3A3424',yel='#E9C46A',soft='#DCE5EE';
+const S=(bg,fg,x)=>`<div class="s" style="background:${bg};color:${fg}"><span class="t">10:09</span>${x}</div>`;
+const one=(bg,fg,a)=>S(bg,fg,`<div class="c" style="font-size:100px">${a}</div>`);
+const two=(bg,fg,a,b)=>S(bg,fg,`<div class="c" style="font-size:68px;line-height:1.16"><div><div>${a}</div><div>${b}</div></div></div>`);
+const cells=[one(navy,'#fff','상체'),one(dim,yel,'휴식'),two(deep,'#fff','상체','완료')];
+const N=['운동 전','쉬는 날','마친 날'];
+document.getElementById('g').innerHTML=cells.map((c,i)=>`<div><div class="w">${c}</div><p>${N[i]}</p></div>`).join('');
+</script>
+</body>
+</html>
